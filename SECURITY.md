@@ -13,7 +13,7 @@ Sources are the project's Decision Log and the `hook-benchmark` document (Linear
 | [1. Git workflow](#1-git-workflow) | Written |
 | [2. `.gitignore`](#2-gitignore) | Written |
 | [3. Pre-commit hooks](#3-pre-commit-hooks) | Hooks selected, configuration file not yet in the repository |
-| [4. Thresholds and false positives](#4-thresholds-and-false-positives) | To be written (SAF-17) |
+| [4. Thresholds and false positives](#4-thresholds-and-false-positives) | Strategy written (SAF-17); false-positive files to be written (SAF-38) |
 | [5. Container](#5-container) | Written |
 | [6. CI and CD](#6-ci-and-cd) | To be written (SAF-51) |
 
@@ -128,7 +128,64 @@ Each gap is meant to be covered by a CI gate (`sec_ci.yml`); see section 6 once 
 
 ## 4. Thresholds and false positives
 
-To be written in SAF-17 (threshold strategy) and SAF-38 (false-positive management).
+> **Status.** The threshold strategy below is decided (SAF-13, Decision Log, 2026-12-07, by Ely and Noa) and written up here (SAF-17). The CI and CD gates that apply it are not in the repository yet (SAF-28 to SAF-30, SAF-43). Until they exist, only the pre-commit hooks of section 3 enforce part of it. The false-positive files (`.trivyignore` and similar) are not written yet (SAF-38).
+
+### 4.1 Purpose
+
+The subject asks for a threshold strategy that is defined, documented and justified. It says when a mechanism must stop a change, how to handle false positives without lowering the thresholds, and which vulnerabilities may stay. The CI and CD gates read it, so a gate never needs a decision of its own.
+
+### 4.2 Method: what blocks
+
+For each question the team picked the most cautious option it can reach.
+
+| Mechanism | Blocks when | Does not block |
+| --- | --- | --- |
+| Pre-commit hooks | Any hook fails. | |
+| Dependency scan (SCA, CI) | A **critical or high** vulnerability, whether or not a fix exists. | Medium and low: reported, tracked in the security debt register (SAF-39). |
+| Secret scan (CI) | **Any** secret found, with no severity threshold. | |
+| SAST (CI) | **Any** alert from an enabled security rule, with no severity filter. | |
+| Image scan (CD) | A **critical or high** vulnerability stops the publication. The image is scanned by digest and its signature is verified (SAF-46). | Medium and low: reported. |
+
+- **Why no SAST severity filter.** Severity labels are not comparable from one SAST tool to another.
+- **What "blocking" means.** The check fails and the team rule forbids merging. GitHub does not enforce it, because there is no branch protection (section 1, Decision Log 2026-12-03). A hook can also be skipped with `--no-verify` (section 3.3).
+- **Tools.** The tool of each gate is chosen and justified in the issue that sets it up (SAF-28, SAF-29, SAF-30). The thresholds above apply whatever the tool.
+
+### 4.3 False positives
+
+- **No silent tolerance.** Every false positive is triaged and justified. There is no numeric tolerance (for example "5 % of alerts").
+- **No lowering of the global thresholds.** The threshold never changes for one special case, and a gate is never disabled. Instead, each finding gets **one entry** in the ignore file of its tool, with a reason, a date, a link to the Findings Triage Log and a review date (SAF-38).
+- **Review.** Every ignore or debt entry is reviewed in the pull request by the lead dev and by a second reviewer (two approvals).
+- **Existing example.** The `Password` status line in `api_views/users.py` is marked `betterleaks:allow` with a triage comment (SAF-34), to be reviewed by 2026-12-18.
+
+### 4.4 Acceptable vulnerabilities
+
+A vulnerability may stay only if one of these holds, and it is then written in the security debt register (SAF-39):
+
+1. No fix is published.
+2. It is not exploitable in our usage, and the proof is given.
+3. A fix is known but breaks the application, with a ticket and a deadline.
+
+The flaws that the SAST finds in VAmPI (V4, V8, V9) are fixed with minimal changes in the code (SAF-34), without rewriting the application. A flaw that cannot be fixed that way falls under case 3.
+
+### 4.5 Rationale and sources
+
+- Each answer is the most cautious reachable option, which fits the kick-off targets: 0 vulnerabilities ignored without a justification, 0 gates disabled without a justification, 100 % of debts documented.
+- **Critical and high, not all severities.** Blocking on every severity cannot be reached without rewriting the application, which the brief forbids. The dependency scan of SAF-3 found 1 critical and 6 high vulnerabilities in the dependencies.
+- **Critical and high, even without a fix.** Blocking only when a fix exists would let an unfixable vulnerability through without a decision. Such a case goes through the debt register instead.
+- Sources: Decision Log, entry "Stratégie de seuils (SAF-13)" (2026-12-07), the Threshold Strategy Research document, the SAF-3 scan report, the VAmPI baseline and the Project Brief (Linear).
+
+### 4.6 Limitations
+
+- With no branch protection, a red check does not technically stop a merge.
+- A hook can be bypassed with `git commit --no-verify`.
+- No tool detects the logic flaws V1 and V2.
+- Critical and high with no exception can block a release on a CVE without a fix until a justified entry has been reviewed.
+- CVE counts change every day with the vulnerability database, and the image scan needs the network.
+- The consistency between this section and the thresholds configured in the workflows is **not checked yet**: it must be checked when the gates are merged.
+
+### 4.7 False-positive files
+
+To be written in SAF-38: one file per tool that needs it, listed here with its entry format.
 
 ## 5. Container
 
