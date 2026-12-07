@@ -18,7 +18,7 @@ It documents the tech stack, the components, the data model, the data flow and t
 
 | Layer | Technology | Version |
 | --- | --- | --- |
-| Language | Python | 3.11 (from the `Dockerfile`) |
+| Language | Python | 3.12 (from the `Dockerfile`) |
 | Web framework | Flask | 2.2.2 |
 | API / routing | Connexion (routes generated from the OpenAPI spec) | 2.14.2 |
 | ORM | SQLAlchemy | 2.0.2 |
@@ -41,7 +41,7 @@ All Python dependencies are pinned in `requirements.txt`.
 | `models/user_model.py` | Data model of users. |
 | `models/books_model.py` | Data model of books. |
 | `database/` | Location of the SQLite file `database.db`. |
-| `Dockerfile` | Builds the Docker image of the application. |
+| `Dockerfile` | Builds the Docker image of the application: multi-stage, non-root user, health check, base image pinned by digest. |
 | `docker-compose.yaml` | Starts two services: a secure one and a vulnerable one, depending on the `vulnerable` environment variable, each exposed on its own port (5001 and 5002). |
 
 ## 3. Data model
@@ -110,4 +110,3 @@ Client request
 | Secret key read from `SECRET_KEY`, else random at each start | `config.py` | Without `SECRET_KEY`, tokens stop working after a restart and differ between workers. A `SECRET_KEY` set in clear text in a compose file or an image would be visible. |
 | Passwords stored in clear text | `models/user_model.py` | Passwords can be stolen from the database. |
 | `ENV vulnerable=1` in clear text | `Dockerfile` | Configuration values are visible and can be modified if the container is compromised. |
-| Container runs as root (no `USER` instruction) | `Dockerfile` | If the container is compromised, the attacker has full rights inside the container. |
