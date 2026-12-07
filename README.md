@@ -110,4 +110,5 @@ Client request
 | Secret key `'random'` in clear text | `config.py` | The secret is visible in the code and in the Git history. |
 | Passwords stored in clear text | `models/user_model.py` | Passwords can be stolen from the database. |
 | `ENV vulnerable=1` and `ENV tokentimetolive=60` in clear text | `Dockerfile` | Configuration values are visible and can be modified if the container is compromised. |
-| Image contains `bash`, `nano` and `g++`; runs as root by default | `Dockerfile` | If the container is compromised, the attacker has useful tools and full rights inside the container. |
+| Container runs as root (no `USER` instruction) | `Dockerfile` | If the container is compromised, the attacker has full rights inside the container. |
+| `bash`, `nano` and `g++` are installed in the build stage only (`apk add` without `--no-cache`) | `Dockerfile` | They are not in the final image (checked on a local build of commit `f16052d`, 2026-12-07), so they do not add attack surface at runtime. Only the build stage is affected. |
