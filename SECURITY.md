@@ -14,7 +14,7 @@ Sources are the project's Decision Log and the `hook-benchmark` document (Linear
 | [2. `.gitignore`](#2-gitignore) | Written |
 | [3. Pre-commit hooks](#3-pre-commit-hooks) | Hooks selected, configuration file not yet in the repository |
 | [4. Thresholds and false positives](#4-thresholds-and-false-positives) | To be written (SAF-17) |
-| [5. Container](#5-container) | To be written (SAF-31) |
+| [5. Container](#5-container) | Written |
 | [6. CI and CD](#6-ci-and-cd) | To be written (SAF-51) |
 
 ## 1. Git workflow
@@ -132,7 +132,59 @@ To be written in SAF-17 (threshold strategy) and SAF-38 (false-positive manageme
 
 ## 5. Container
 
-To be written (hardened Dockerfile, `.dockerignore`, `docker-compose.yml` with isolated networks).
+> **Status.** Written for SAF-31 from the state of `main` on 2026-12-07 (Dockerfile SAF-21, `.dockerignore` SAF-22, `docker-compose.yml` SAF-26, README run section SAF-24). Figures come from Trivy 0.76.2 and its vulnerability database of that day; they change every day.
+
+### 5.1 Purpose
+
+Reduce what an attacker can do if the application is compromised, and keep unneeded files and tools out of the image.
+
+### 5.2 Method and tool
+
+| Measure | Where | What it does |
+| --- | --- | --- |
+| Docker Hardened Image base, pinned by tag and digest | `Dockerfile` | `dhi.io/python:3.12-alpine3.23` for the final image and its `-dev` variant for the build. The final image has no shell and no pip. The comparison of candidate bases is in the Decision Log (2026-12-07, SAF-21). |
+| Multi-stage build | `Dockerfile` | Dependencies are installed in the build stage under `/install`; only the installed packages are copied to the final image. |
+| Non-root user | `Dockerfile` | `USER 65532:65532` (numeric, as hadolint DL3066 requires). `database.db` is created in a directory owned by that user. |
+| Health check | `Dockerfile` | `python -c urllib` against the application, so no tool is added to the image. |
+| Build context | `.dockerignore` | Excludes `.git`, `.github`, documentation, reports, Markdown files, Docker files, secrets patterns (`.env`, keys, certificates, credentials files) and Python caches. |
+| Isolated services | `docker-compose.yml` | One network per instance, so the secure and vulnerable instances cannot reach each other. Ports published on `127.0.0.1` only. |
+| Runtime restrictions | `docker-compose.yml` | `cap_drop: ALL`, `no-new-privileges`, read-only root filesystem, a `tmpfs` for `/vampi/database`. |
+| No secret in files | `docker-compose.yml`, `config.py` | Settings come from environment variables. Without `SECRET_KEY`, the application draws a random key at each start. |
+| Linting | pre-commit | `hadolint` on the Dockerfile (section 3). |
+| Scanning | `reports/` | Trivy, run by hand for now (5.3). The CI and CD scans come with SAF-30 and SAF-43. |
+
+### 5.3 Trivy scans
+
+Three scans of the repository, same command (`trivy fs --scanners vuln,secret,misconfig`, table output):
+
+| Scan | Date | Dependency vulnerabilities (`requirements.txt`) | Secrets | Dockerfile findings | Report |
+| --- | --- | --- | --- | --- | --- |
+| #1 (Inspection, SAF-3) | 2026-12-03 | 15 (1 critical, 6 high, 6 medium, 2 low) | 1 (`openapi3.yml`) | 3 | `reports/trivy-2026-12-03.txt` |
+| #2 (Contribution, SAF-19) | 2026-12-07 | 15 | 0 | 2 | `reports/trivy-2026-12-07.txt` |
+| #3 (Collaboration, SAF-31) | 2026-12-07 | 15 (1 critical, 6 high, 6 medium, 2 low) | 0 | 0 | `reports/trivy-20261207T154400Z.txt` |
+
+Scan #3 also covers the built image (`trivy image --scanners vuln,secret`, same date, `reports/trivy-image-20261207T154400Z.txt`):
+
+| | Image before SAF-21 (`python:3.11-alpine`, root) | Image now (`dhi.io/python:3.12-alpine3.23`) |
+| --- | --- | --- |
+| Size (Docker "Size") | 190.8 MB | 166.7 MB |
+| System package vulnerabilities | 49 (23 high) | 0 |
+| Python package vulnerabilities | 33 | 23 (1 critical, 7 high, 13 medium, 2 low) |
+
+The 15 dependency vulnerabilities and the 23 in the image are the same pinned dependencies counted at two scopes (the image also counts transitive packages). None is fixed yet: that is SAF-35 and the debt register (SAF-39). Under the threshold strategy (section 4), the critical and high ones would fail the SCA and image gates once those exist.
+
+### 5.4 Limitations
+
+- **Trivy needs its database**, so a scan needs the network and cannot run in a hook. Counts change daily: always read the date.
+- **A repository scan reads declared dependencies only.** The image scan counts more packages; the two totals do not compare.
+- **Misconfiguration checks cover the Dockerfile.** They do not read `docker-compose.yml`: the compose settings above were checked by running the services, not by a scanner.
+- **The restrictions live in the compose file.** A plain `docker run` of the image does not apply `cap_drop`, `read_only` or the networks.
+- **The base image needs a Docker account** (`docker login dhi.io`). The Community tier has no fix-time guarantee for critical and high CVE, per the Docker documentation. Digests are refreshed by hand. The CI will need a read-only token (SAF-41).
+- **No signature or SBOM yet**: signing, provenance and SBOM are SAF-44 to SAF-46.
+- **`ENV vulnerable=1` stays in the image** (the compose file overrides it per service). The vulnerable instance is deliberately vulnerable, even when hardened around it.
+- **The database is in memory** (`tmpfs`) and lost on restart.
+- **Measured on arm64 only.** Both manifests exist; amd64 was not run.
+- **One isolated `/createdb` HTTP 500** was seen once on the alpine variant during testing, not reproduced in 8 trials (Decision Log, SAF-21).
 
 ## 6. CI and CD
 
