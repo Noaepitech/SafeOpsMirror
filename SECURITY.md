@@ -83,7 +83,7 @@ A [`.gitignore`](.gitignore) at the repository root. Each block is commented wit
 
 The hooks run on each developer's machine before a commit is created.
 
-> **Status.** The hooks are configured in [`.pre-commit-config.yaml`](.pre-commit-config.yaml) (SAF-15) and the installation steps are in [CONTRIBUTING.md](CONTRIBUTING.md), section 6. They were selected by the team (Decision Log, 2026-12-03 and 2026-12-07, SAF-10). A hook only runs on a machine where it is installed. The `hadolint` hook is not tested yet: there is no Dockerfile in the repository (PR #9, SAF-21).
+> **Status.** The hooks are configured in [`.pre-commit-config.yaml`](.pre-commit-config.yaml) (SAF-15) and the installation steps are in [CONTRIBUTING.md](CONTRIBUTING.md), section 6. They were selected by the team (Decision Log, 2026-12-03 and 2026-12-07, SAF-10). A hook only runs on a machine where it is installed. The `hadolint` hook ran on the Dockerfile imported in PR #13 (SAF-18): it raised 4 alerts, all fixed in that PR.
 
 ### 3.1 Selected hooks
 
@@ -115,7 +115,7 @@ Measured on VAmPI `f16052d` (benchmark of 2026-12-03). A hook is only as good as
 
 | Gap | Detail |
 | --- | --- |
-| Secrets missed by `betterleaks` | It misses the hardcoded `SECRET_KEY` (`config.py`, line 13) and finds only the JWT in `openapi3.yml` (line 193): 1 valid alert out of 2, with 1 false positive. `ruff` S105 detects the `SECRET_KEY`; the `S` rules are enabled in `.pre-commit-config.yaml`. |
+| Secrets missed by `betterleaks` | On the sources at commit `f16052d`, it misses the hardcoded `SECRET_KEY` (`config.py`, line 13) and finds only the JWT in `openapi3.yml` (line 193): 1 valid alert out of 2, with 1 false positive. `ruff` S105 detects the `SECRET_KEY`; the `S` rules are enabled in `.pre-commit-config.yaml`. |
 | Dockerfile issues missed by `hadolint` | It misses the root execution (DS-0002) and the missing `HEALTHCHECK` (DS-0026). It detects only DS-0025 (1 of 3 baseline findings) and raises 3 alerts outside the baseline. |
 | `detect-private-key` | Basic safety net based on key header patterns. It complements `betterleaks` and does not replace it. |
 | Network-dependent checks | `pip-audit`, the semgrep registry rules and the Trivy database cannot run in a hook. Dependency vulnerabilities (SCA) and most SAST are not covered by hooks. |
