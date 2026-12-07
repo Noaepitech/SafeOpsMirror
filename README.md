@@ -13,6 +13,7 @@ It documents the tech stack, the components, the data model, the data flow and t
 4. [Data flow](#4-data-flow)
 5. [Routes and exposure](#5-routes-and-exposure)
 6. [Other exposure points](#6-other-exposure-points)
+7. [Build, configure and run locally](#7-build-configure-and-run-locally)
 
 ## 1. Tech stack
 
@@ -110,3 +111,64 @@ Client request
 | Secret key read from `SECRET_KEY`, else random at each start | `config.py` | Without `SECRET_KEY`, tokens stop working after a restart and differ between workers. A `SECRET_KEY` set in clear text in a compose file or an image would be visible. |
 | Passwords stored in clear text | `models/user_model.py` | Passwords can be stolen from the database. |
 | `ENV vulnerable=1` in clear text | `Dockerfile` | Configuration values are visible and can be modified if the container is compromised. |
+
+## 7. Build, configure and run locally
+
+### 7.1 Prerequisites
+
+- Git, and a clone of this repository.
+- Docker with Compose v2 (`docker compose version` must work).
+- A free Docker account. The base image comes from Docker Hardened Images, so log in once: `docker login dhi.io`.
+
+Running the application without Docker is not documented here. If you try, it needs Python 3.12: the pinned SQLAlchemy 2.0.2 fails at import on Python 3.13.
+
+### 7.2 Build
+
+```bash
+docker compose build
+```
+
+### 7.3 Configure
+
+The defaults work as they are. To change a setting, export the variable in your shell or put it in a `.env` file at the root of the repository (the file is ignored by Git; never commit it).
+
+| Variable | Default | Effect |
+| --- | --- | --- |
+| `VAMPI_SECURE_PORT` | `5001` | Host port of the secure instance (`vulnerable=0`). |
+| `VAMPI_VULNERABLE_PORT` | `5002` | Host port of the vulnerable instance (`vulnerable=1`). |
+| `VAMPI_TOKEN_TTL` | `3600` | Lifetime of an authentication token, in seconds. |
+| `VAMPI_SECRET_KEY` | empty | Secret key of the application. When empty, the application draws a random key at each start, so tokens stop working after a restart. |
+
+Both ports are published on `127.0.0.1` only, so the application is not reachable from other machines.
+
+### 7.4 Run
+
+```bash
+docker compose up -d
+docker compose ps
+```
+
+Wait until both services show `healthy` (about 10 seconds). Then create the database, which is empty at start:
+
+```bash
+curl http://127.0.0.1:5001/createdb
+curl http://127.0.0.1:5002/createdb
+```
+
+The API answers on `http://127.0.0.1:5001` (secure) and `http://127.0.0.1:5002` (vulnerable). The interactive documentation is at `/ui/` on each port.
+
+The database lives in memory inside each container: it is lost when the container restarts, and `/createdb` recreates it.
+
+### 7.5 Stop
+
+```bash
+docker compose down
+```
+
+### 7.6 Troubleshooting
+
+| Symptom | Likely cause |
+| --- | --- |
+| The build fails on `dhi.io` with an authentication error | Run `docker login dhi.io` with your Docker account. |
+| `port is already allocated` | Another program uses port 5001 or 5002: set `VAMPI_SECURE_PORT` or `VAMPI_VULNERABLE_PORT`. |
+| A service stays `starting` | Look at `docker compose logs vampi-secure`. |
