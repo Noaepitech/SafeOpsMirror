@@ -83,7 +83,7 @@ A [`.gitignore`](.gitignore) at the repository root. Each block is commented wit
 
 The hooks run on each developer's machine before a commit is created.
 
-> **Status.** The hooks below were selected by the team (Decision Log, 2026-12-03 and 2026-12-07, SAF-10). The `.pre-commit-config.yaml` file is created in SAF-15 and is not yet in the repository. Until then, no hook runs. Update this section when SAF-15 is merged.
+> **Status.** The hooks are configured in [`.pre-commit-config.yaml`](.pre-commit-config.yaml) (SAF-15) and the installation steps are in [CONTRIBUTING.md](CONTRIBUTING.md), section 6. They were selected by the team (Decision Log, 2026-12-03 and 2026-12-07, SAF-10). A hook only runs on a machine where it is installed. The `hadolint` hook is not tested yet: there is no Dockerfile in the repository (PR #9, SAF-21).
 
 ### 3.1 Selected hooks
 
@@ -94,19 +94,20 @@ The hooks run on each developer's machine before a commit is created.
 | `check-json` | pre-commit/pre-commit-hooks | pre-commit | Refuse invalid JSON. | v6.0.0 |
 | `check-added-large-files` | pre-commit/pre-commit-hooks | pre-commit | Refuse large files added by mistake, such as a database. | v6.0.0 |
 | `detect-private-key` | pre-commit/pre-commit-hooks | pre-commit | Refuse private key headers (RSA, SSH, PGP). | v6.0.0 |
-| `betterleaks` | betterleaks/betterleaks | pre-commit | Detect secrets (tokens, JWTs, passwords). Needs Go. | v1.10.1 |
+| `betterleaks` | betterleaks/betterleaks | pre-commit | Detect secrets (tokens, JWTs, passwords). Built on the first run by `pre-commit` with its own Go toolchain. | v1.10.1 |
 | `ruff-check` | astral-sh/ruff-pre-commit | pre-commit | Lint Python. With the `S` rules enabled, also flags hardcoded secrets (S105) and insecure patterns. | v0.17.6 |
 | `hadolint` | hadolint/hadolint | pre-commit | Lint the Dockerfile. Needs the local binary (`hadolint-docker` needs Docker). | v2.15.1 |
 | `conventional-pre-commit` | compilerla/conventional-pre-commit | commit-msg | Check that the message follows Conventional Commits. | v4.5.0 |
 
 ### 3.2 Method
 
-- **Pinning.** Each hook is pinned by the 40-character commit SHA in `rev`, with the tag in a `# frozen: <tag>` comment. A Git tag can be moved; a SHA cannot. The SHAs are listed in the Decision Log (2026-12-03). The tags in the table above were checked on 2026-12-07.
+- **Pinning.** Each hook is pinned by the 40-character commit SHA in `rev`, with the tag in a `# frozen: <tag>` comment. A Git tag can be moved; a SHA cannot. The SHAs are in `.pre-commit-config.yaml` and in the Decision Log (2026-12-03). The tags in the table above were checked on 2026-12-07.
 - **Review of updates.** A SHA proves the code is the one that was reviewed, not that it is safe. Every change of `rev` must be reviewed.
 - **No network.** A hook must run offline, so tools that need the network are left to CI.
-- **`commit-msg` stage.** `pre-commit install` alone does not install it. The configuration must contain `default_install_hook_types: [pre-commit, commit-msg]`. Installation steps for the team are documented in SAF-11.
+- **`commit-msg` stage.** The configuration sets `default_install_hook_types: [pre-commit, commit-msg]`, so installing the hooks also installs the commit message check. CONTRIBUTING.md, section 6.2, gives the exact commands.
 - **Choice of `conventional-pre-commit`.** It was preferred to commitlint because it needs no Node or npm, which reduces the supply-chain surface (Decision Log, 2026-12-07).
-- **Ruff configuration.** The `S` rules must be enabled in the ruff configuration, otherwise the hardcoded-key check does not run.
+- **Ruff configuration.** The `S` rules are enabled in the configuration (`--extend-select S`); without them the hardcoded-key check does not run.
+- **Tests.** PR #9 reports local tests in which a commit on `main`, invalid YAML, invalid JSON, a fake GitHub token, a hardcoded `SECRET_KEY`, a private key header, a 700 KB file and a non-conventional commit message were all refused.
 
 ### 3.3 Limitations
 
@@ -114,13 +115,13 @@ Measured on VAmPI `f16052d` (benchmark of 2026-12-03). A hook is only as good as
 
 | Gap | Detail |
 | --- | --- |
-| Secrets missed by `betterleaks` | It misses the hardcoded `SECRET_KEY` (`config.py`, line 13) and finds only the JWT in `openapi3.yml` (line 193): 1 valid alert out of 2, with 1 false positive. `ruff` S105 detects the `SECRET_KEY`, provided the `S` rules are enabled. |
+| Secrets missed by `betterleaks` | It misses the hardcoded `SECRET_KEY` (`config.py`, line 13) and finds only the JWT in `openapi3.yml` (line 193): 1 valid alert out of 2, with 1 false positive. `ruff` S105 detects the `SECRET_KEY`; the `S` rules are enabled in `.pre-commit-config.yaml`. |
 | Dockerfile issues missed by `hadolint` | It misses the root execution (DS-0002) and the missing `HEALTHCHECK` (DS-0026). It detects only DS-0025 (1 of 3 baseline findings) and raises 3 alerts outside the baseline. |
 | `detect-private-key` | Basic safety net based on key header patterns. It complements `betterleaks` and does not replace it. |
 | Network-dependent checks | `pip-audit`, the semgrep registry rules and the Trivy database cannot run in a hook. Dependency vulnerabilities (SCA) and most SAST are not covered by hooks. |
 | Logic flaws | No benchmarked tool detects V1 (mass assignment) or V2 (BOLA). They need code review or dynamic testing. |
-| Local tools | `hadolint` needs its binary installed; `betterleaks` needs Go. A missing tool on a machine means the check cannot run there. |
-| Bypass | A hook can be skipped with `git commit --no-verify`, or by not installing it. Nothing on the server side blocks such a commit (see section 1). |
+| Local tools | `hadolint` needs its binary installed on each machine (`hadolint-docker` needs Docker). `betterleaks` needs no local Go: `pre-commit` builds it on the first run, which takes a few minutes. A missing tool on a machine means the check cannot run there. |
+| Bypass | A hook can be skipped with `git commit --no-verify`, or by not installing it. CONTRIBUTING.md forbids it, but nothing on the server side blocks such a commit (see section 1). |
 | `conventional-pre-commit` | No fine control of line length or case. |
 
 Each gap is meant to be covered by a CI gate (`sec_ci.yml`); see section 6 once written. The benchmark mentions for example `detect-secrets` or semgrep with local rules for the secrets missed by `betterleaks`, and Trivy config or checkov for the root user. These are proposals from the benchmark, not decisions yet.
