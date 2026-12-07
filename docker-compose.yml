@@ -1,0 +1,53 @@
+# Two instances of the same image (SAF-26): the vulnerable one is the target of
+# the scans and tests, the secure one shows the fixed behavior. VAmPI has no
+# database server (SQLite file inside the container) and no other dependency,
+# so there is nothing else to orchestrate.
+#
+# Each instance sits on its own network, so the two containers cannot reach
+# each other. Only one port per instance is published, and only on the loopback
+# interface of the host.
+#
+# Building needs a Docker account: `docker login dhi.io` (see README.md).
+#
+# Settings can be overridden from the shell or from an untracked `.env` file,
+# for example `VAMPI_SECRET_KEY`. No secret is stored in this file: without
+# `SECRET_KEY` the application draws a random one at each start (config.py).
+
+services:
+  vampi-secure:
+    build: .
+    container_name: vampi-secure
+    ports:
+      - "127.0.0.1:${VAMPI_SECURE_PORT:-5001}:5000"
+    environment:
+      vulnerable: "0"
+      tokentimetolive: "${VAMPI_TOKEN_TTL:-3600}"
+      SECRET_KEY: "${VAMPI_SECRET_KEY:-}"
+    networks:
+      - secure-net
+    <<: &hardening
+      cap_drop:
+        - ALL
+      security_opt:
+        - no-new-privileges:true
+      read_only: true
+      tmpfs:
+        # The SQLite file is created here at start-up; it is lost on restart.
+        - /vampi/database:uid=65532,gid=65532,mode=0750
+
+  vampi-vulnerable:
+    build: .
+    container_name: vampi-vulnerable
+    ports:
+      - "127.0.0.1:${VAMPI_VULNERABLE_PORT:-5002}:5000"
+    environment:
+      vulnerable: "1"
+      tokentimetolive: "${VAMPI_TOKEN_TTL:-3600}"
+      SECRET_KEY: "${VAMPI_SECRET_KEY:-}"
+    networks:
+      - vulnerable-net
+    <<: *hardening
+
+networks:
+  secure-net:
+  vulnerable-net:
