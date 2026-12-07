@@ -1,0 +1,90 @@
+# ---------------------------------------------------------------------------
+# Docker build context (patterns are anchored at the context root, so `**/`
+# is used to match files at any depth): everything not listed here is sent to the Docker
+# daemon, and the Dockerfile copies it into the image with `COPY . /vampi`.
+# Excluding files keeps the image small and keeps secrets and history out of it.
+# ---------------------------------------------------------------------------
+
+# Git history: not needed to run the app, and it contains every past commit.
+.git
+.gitignore
+.gitattributes
+.github/
+
+# Project documentation and scan reports: not used at runtime.
+docs/
+reports/
+**/*.md
+
+# Docker files: they drive the build, they are not part of the application.
+Dockerfile*
+docker-compose*.y*ml
+.dockerignore
+
+# Secrets: must never end up in an image layer (see SECURITY.md).
+**/.env
+**/.env.*
+!**/.env.example
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+**/*.jks
+**/*.keystore
+**/id_rsa
+**/id_rsa.*
+**/id_ed25519
+**/id_ed25519.*
+**/credentials.json
+**/secrets.json
+**/.netrc
+**/.npmrc
+**/.pypirc
+
+# Python caches and build output: rebuilt inside the image.
+**/__pycache__
+**/*.py[cod]
+**/*$py.class
+build/
+dist/
+**/*.egg-info
+**/.eggs
+**/.pytest_cache
+**/.tox
+**/.nox
+**/.coverage
+**/.coverage.*
+**/htmlcov
+**/.mypy_cache
+**/.ruff_cache
+
+# Local virtual environments: tied to the host machine, dependencies are
+# installed by the Dockerfile from requirements.txt.
+**/.venv
+**/venv
+env/
+ENV/
+
+# Local database files: the app creates its own database at runtime.
+**/*.db
+**/*.sqlite
+**/*.sqlite3
+**/*.db-journal
+**/*.db-wal
+**/*.db-shm
+
+# Logs and temporary files.
+**/*.log
+**/*.tmp
+**/*.bak
+**/*.swp
+**/*.swo
+
+# Pre-commit configuration and IDE / OS files: local tooling only.
+.pre-commit-config.yaml
+**/.idea
+**/.vscode
+**/*.iml
+**/.DS_Store
+**/Thumbs.db
+.claude/
