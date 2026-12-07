@@ -93,7 +93,7 @@ Client request
 | `/users/v1/register` | Registers a user | POST | No | Authentication entry point | A user can register as admin (`"admin": true`) |
 | `/users/v1/login` | Logs a user in | POST | No | Authentication entry point | Brute force, dictionary attack |
 | `/me` | Displays the currently authenticated user | GET | Yes | – | – |
-| `/users/v1/{username}` | Displays a user by username | GET | No | User data | Confidentiality, SQL injection |
+| `/users/v1/{username}` | Displays a user by username | GET | No | User data | Confidentiality |
 | `/users/v1/{username}` | Deletes a user (admins only) | DELETE | Yes | – | – |
 | `/users/v1/{username}/email` | Updates a user's email | PUT | Yes | – | – |
 | `/users/v1/{username}/password` | Updates a user's password | PUT | Yes | – | – |
@@ -105,10 +105,9 @@ Client request
 
 | Element | File | Risk |
 | --- | --- | --- |
-| Host set to `0.0.0.0` | `app.py` | The application is reachable from every device on the network if the firewall does not block the port. |
-| Application started in debug mode | `app.py` | Internal data is visible through stack traces, and the interactive Flask debugger can allow remote code execution. |
-| Secret key `'random'` in clear text | `config.py` | The secret is visible in the code and in the Git history. |
+| Host set to `0.0.0.0` (`VAMPI_HOST`) | `Dockerfile` | Needed for the published ports. The container listens on every interface. Outside Docker, `app.py` listens on `127.0.0.1` unless `VAMPI_HOST` is set. |
+| Debug mode enabled by `VAMPI_DEBUG=1` | `app.py` | Off by default. When on, internal data is visible through stack traces, and the interactive Flask debugger can allow remote code execution. |
+| Secret key read from `SECRET_KEY`, else random at each start | `config.py` | Without `SECRET_KEY`, tokens stop working after a restart and differ between workers. A `SECRET_KEY` set in clear text in a compose file or an image would be visible. |
 | Passwords stored in clear text | `models/user_model.py` | Passwords can be stolen from the database. |
-| `ENV vulnerable=1` and `ENV tokentimetolive=60` in clear text | `Dockerfile` | Configuration values are visible and can be modified if the container is compromised. |
+| `ENV vulnerable=1` in clear text | `Dockerfile` | Configuration values are visible and can be modified if the container is compromised. |
 | Container runs as root (no `USER` instruction) | `Dockerfile` | If the container is compromised, the attacker has full rights inside the container. |
-| `bash`, `nano` and `g++` are installed in the build stage only (`apk add` without `--no-cache`) | `Dockerfile` | They are not in the final image (checked on a local build of commit `f16052d`, 2026-12-07), so they do not add attack surface at runtime. Only the build stage is affected. |
