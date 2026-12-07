@@ -95,7 +95,7 @@ The hooks run on each developer's machine before a commit is created.
 | `check-added-large-files` | pre-commit/pre-commit-hooks | pre-commit | Refuse large files added by mistake, such as a database. | v6.0.0 |
 | `detect-private-key` | pre-commit/pre-commit-hooks | pre-commit | Refuse private key headers (RSA, SSH, PGP). | v6.0.0 |
 | `betterleaks` | betterleaks/betterleaks | pre-commit | Detect secrets (tokens, JWTs, passwords). Built on the first run by `pre-commit` with its own Go toolchain. | v1.10.1 |
-| `ruff-check` | astral-sh/ruff-pre-commit | pre-commit | Lint Python. With the `S` rules enabled, also flags hardcoded secrets (S105) and insecure patterns. | v0.17.6 |
+| `ruff-check` | astral-sh/ruff-pre-commit | pre-commit | Check Python for security issues (the `S` rules, among them hardcoded secrets with S105) and real bugs (syntax errors, undefined names). Style rules are off. | v0.17.6 |
 | `hadolint` | hadolint/hadolint | pre-commit | Lint the Dockerfile. Needs the local binary (`hadolint-docker` needs Docker). | v2.15.1 |
 | `conventional-pre-commit` | compilerla/conventional-pre-commit | commit-msg | Check that the message follows Conventional Commits. | v4.5.0 |
 
@@ -106,7 +106,7 @@ The hooks run on each developer's machine before a commit is created.
 - **No network.** A hook must run offline, so tools that need the network are left to CI.
 - **`commit-msg` stage.** The configuration sets `default_install_hook_types: [pre-commit, commit-msg]`, so installing the hooks also installs the commit message check. CONTRIBUTING.md, section 6.2, gives the exact commands.
 - **Choice of `conventional-pre-commit`.** It was preferred to commitlint because it needs no Node or npm, which reduces the supply-chain surface (Decision Log, 2026-12-07).
-- **Ruff configuration.** The `S` rules are enabled in the configuration (`--extend-select S`); without them the hardcoded-key check does not run.
+- **Ruff configuration.** `--select S,E9,F63,F7,F82`: the security rules and the real-bug rules only. ruff 0.17 enables many style rules by default; `--select` replaces that default set, so the hook follows the threshold decision (Decision Log, 2026-12-07, SAF-13). Without the `S` rules the hardcoded-key check does not run.
 - **Tests.** PR #9 reports local tests in which a commit on `main`, invalid YAML, invalid JSON, a fake GitHub token, a hardcoded `SECRET_KEY`, a private key header, a 700 KB file and a non-conventional commit message were all refused.
 
 ### 3.3 Limitations

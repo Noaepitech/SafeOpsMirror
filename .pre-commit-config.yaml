@@ -26,8 +26,10 @@ repos:
     rev: 9026c9127e153371d7a78dfcb0c45ae2046a3d10  # frozen: v0.17.6
     hooks:
       - id: ruff-check
-        # S = bandit security rules (S105 catches the hardcoded SECRET_KEY).
-        args: [--extend-select, S]
+        # Security rules (S: S105 catches the hardcoded SECRET_KEY) and real bugs
+        # (E9, F63, F7, F82). --select replaces ruff's default set, which also
+        # contains many style rules that the threshold decision (SAF-13) does not cover.
+        args: [--select, "S,E9,F63,F7,F82"]
 
   # Uses the hadolint binary installed on the machine.
   - repo: https://github.com/hadolint/hadolint

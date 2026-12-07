@@ -147,9 +147,9 @@ The installation is correct when every hook shows `Passed` or `Skipped`.
 | `check-added-large-files` | commit | files larger than 500 KB |
 | `check-yaml` | commit | invalid YAML files |
 | `check-json` | commit | invalid JSON files |
-| `detect-private-key` | commit | private key headers (e.g. `BEGIN RSA PRIVATE KEY`) |
+| `detect-private-key` | commit | private key headers (RSA, SSH, PGP) |
 | `betterleaks` | commit | secrets (tokens, passwords, API keys) |
-| `ruff-check` | commit | Python lint and security issues |
+| `ruff-check` | commit | Python security issues (bandit rules) and real bugs (syntax errors, undefined names) |
 | `hadolint` | commit | Dockerfile bad practices |
 | `conventional-pre-commit` | commit-msg | commit messages that do not follow section 5 |
 
