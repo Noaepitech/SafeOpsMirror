@@ -107,8 +107,9 @@ The configuration lives in `.pre-commit-config.yaml` at the root of the reposito
 | Git | version control | `git --version` |
 | Python 3.10 or later | runs `pre-commit`, `ruff` and `conventional-pre-commit` | `python --version` (Windows: `py --version`) |
 | `pre-commit` | installs and runs the hooks | `pre-commit --version` |
-| Go | builds the `betterleaks` hook | `go version` |
 | `hadolint` v2.15.1 | lints the Dockerfile; the hook calls the binary installed on your machine | `hadolint --version` |
+
+Go is not needed: `pre-commit` downloads its own Go toolchain to build the `betterleaks` hook.
 
 Install `pre-commit`:
 
@@ -118,9 +119,9 @@ pip install pre-commit        # Windows: py -m pip install pre-commit
 
 Install `hadolint`: download the binary for your system from the [v2.15.1 release](https://github.com/hadolint/hadolint/releases/tag/v2.15.1), rename it `hadolint` (`hadolint.exe` on Windows) and put it in a folder of your `PATH`. On macOS, `brew install hadolint` also works.
 
-Install Go from [go.dev/dl](https://go.dev/dl/).
-
 ### 6.2 Installation (once per clone)
+
+Install the hooks only on a branch that contains `.pre-commit-config.yaml` (it is on `main`). Once the hooks are installed, any commit on a branch without this file is refused.
 
 From the root of the repository:
 
