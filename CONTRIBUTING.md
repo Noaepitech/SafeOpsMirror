@@ -1,4 +1,19 @@
+# Contributing to SafeOps
+
+> Last updated: 2026-12-07 – Modified by Noa
+
 This document explains how to contribute to this repository. Following it keeps `main` safe and the history readable.
+
+## Table of contents
+
+1. [Golden rules](#1-golden-rules)
+2. [Workflow](#2-workflow)
+3. [Types](#3-types)
+4. [Branches](#4-branches)
+5. [Commit messages](#5-commit-messages)
+6. [Local hooks (pre-commit)](#6-local-hooks-pre-commit)
+7. [Pull Requests](#7-pull-requests)
+8. [Security rules](#8-security-rules)
 
 ## 1. Golden rules
 
@@ -6,27 +21,52 @@ This document explains how to contribute to this repository. Following it keeps 
 - **One feature = one branch.** Every change is developed on its own branch created from `main`.
 - **Every change goes through a reviewed Pull Request (PR)** before it is merged.
 - **Never commit secrets** (tokens, passwords, keys).
+- **Never bypass the hooks.** `git commit --no-verify` (or `-n`) is forbidden. A blocked commit is fixed, not forced.
+
+`main` has no GitHub branch protection (the repository belongs to the Epitech organization and we cannot configure it). These rules therefore rely on every member, backed by the local hooks of section 6 and by the review.
 
 ## 2. Workflow
 
-1. Create a branch from an up-to-date `main`.
-2. Make your changes in small, focused commits.
-3. Push your branch and open a Pull Request.
-4. Wait for review (at least one teammate) and fix any comments.
-5. Merge only once the review is approved.
+1. Update `main`:
 
-## 3. Branches
+   ```bash
+   git switch main
+   git pull
+   ```
 
-One branch per feature, created from `main`.
+2. Create your branch from it (see section 4):
 
-each branch must follow this sentance :
+   ```bash
+   git switch -c <type>/<feature-name>
+   ```
+
+3. Make your changes in small, focused commits (see section 5).
+4. Push your branch and open a Pull Request:
+
+   ```bash
+   git push -u origin <type>/<feature-name>
+   ```
+
+5. Wait for review and fix any comments on the same branch.
+6. Merge only once the review is approved.
+
+## 3. Types
+
+The same list of types is used for branches and for commits:
+
+`feat`, `fix`, `docs`, `build`, `ci`, `style`, `refactor`, `test`, `perf`, `chore`
+
+## 4. Branches
+
+One branch per feature, created from `main`. Each branch name must follow this pattern:
 
 ```
-<type>/<features-names>
+<type>/<feature-name>
 ```
 
-Common types: `feat`, `fix`, `docs`, `build`, `ci`, `style`,`refactor`,`test`,`perf`, `chore`
-## 4. Commit messages
+Example: `fix/sql-injection-get-user`
+
+## 5. Commit messages
 
 We follow the [Conventional Commits](https://www.conventionalcommits.org/) specification:
 
@@ -38,28 +78,111 @@ We follow the [Conventional Commits](https://www.conventionalcommits.org/) speci
 [optional footer(s)]
 ```
 
-Common types: `feat`, `fix`, `docs`, `build`, `ci`, `style`,`refactor`,`test`
+`BREAKING CHANGE:` goes in the optional footers. It indicates that the change forces other contributors to adapt their code or configuration.
 
-**`BREAKING CHANGE:`** goes in optional footers and indicate when a change oblige other contributor to adpat their code or config
-
-Example (replace with one from this project):
+**Good example** (says what was changed):
 
 ```
-fix: delete sql request concatenate
+fix: remove SQL query concatenation
 ```
+
+**Bad example** (says nothing about the change):
 
 ```
 fix: modify files
 ```
-## 5. Pull Requests
+
+This format is checked automatically by the `conventional-pre-commit` hook (section 6): a message without a valid type is rejected before the commit is created.
+
+## 6. Local hooks (pre-commit)
+
+The hooks run on your machine at each `git commit`. They stop mistakes (a commit on `main`, a secret, an invalid YAML file, an unclear message) before they enter the history, which can never be fully cleaned afterwards. They only protect the team if **every member installs them**.
+
+The configuration lives in `.pre-commit-config.yaml` at the root of the repository. Every hook is pinned to a commit SHA, with its version tag as a comment.
+
+### 6.1 Prerequisites
+
+| Tool | Why | Check |
+| --- | --- | --- |
+| Git | version control | `git --version` |
+| Python 3.10 or later | runs `pre-commit`, `ruff` and `conventional-pre-commit` | `python --version` (Windows: `py --version`) |
+| `pre-commit` | installs and runs the hooks | `pre-commit --version` |
+| Go | builds the `betterleaks` hook | `go version` |
+| `hadolint` v2.15.1 | lints the Dockerfile; the hook calls the binary installed on your machine | `hadolint --version` |
+
+Install `pre-commit`:
+
+```bash
+pip install pre-commit        # Windows: py -m pip install pre-commit
+```
+
+Install `hadolint`: download the binary for your system from the [v2.15.1 release](https://github.com/hadolint/hadolint/releases/tag/v2.15.1), rename it `hadolint` (`hadolint.exe` on Windows) and put it in a folder of your `PATH`. On macOS, `brew install hadolint` also works.
+
+Install Go from [go.dev/dl](https://go.dev/dl/).
+
+### 6.2 Installation (once per clone)
+
+From the root of the repository:
+
+```bash
+pre-commit install --hook-type pre-commit --hook-type commit-msg
+```
+
+The two `--hook-type` options matter: `pre-commit install` alone does not install the commit message hook.
+
+Then run every hook once on the whole repository. The first run downloads and builds the hooks, so it takes a few minutes:
+
+```bash
+pre-commit run --all-files
+```
+
+The installation is correct when every hook shows `Passed` or `Skipped`.
+
+### 6.3 Hooks in use
+
+| Hook | Stage | What it blocks |
+| --- | --- | --- |
+| `no-commit-to-branch` | commit | any commit on `main` |
+| `check-added-large-files` | commit | files larger than 500 KB |
+| `check-yaml` | commit | invalid YAML files |
+| `check-json` | commit | invalid JSON files |
+| `detect-private-key` | commit | private key headers (e.g. `BEGIN RSA PRIVATE KEY`) |
+| `betterleaks` | commit | secrets (tokens, passwords, API keys) |
+| `ruff-check` | commit | Python lint and security issues |
+| `hadolint` | commit | Dockerfile bad practices |
+| `conventional-pre-commit` | commit-msg | commit messages that do not follow section 5 |
+
+The hooks only check the files staged in the commit. Their known limits are listed in `SECURITY.md`.
+
+### 6.4 Daily use
+
+- The hooks run by themselves at each `git commit`.
+- To check your changes before committing: `pre-commit run`.
+- To check the whole repository: `pre-commit run --all-files`.
+
+### 6.5 When a hook blocks your commit
+
+1. Read the hook's output: it names the file, the line and the reason.
+2. Fix the problem in the file.
+3. Stage the fix with `git add` and run `git commit` again.
+
+Never use `--no-verify` to get past a hook. If you think a result is a false positive, say so in your PR so that the team decides how to handle it.
+
+## 7. Pull Requests
 
 Each PR must describe:
 
 - the feature or fix that was implemented,
 - what it does and how it works, to make the review easier.
 
-lead dev reviewing changes and lead dev's changes are reviewing by the chief project , if lead dev validate the merge
+Review rules:
 
-## 6. Security rules
+- The lead dev reviews the changes and validates the merge.
+- The lead dev's own changes are reviewed by the project chief.
 
-no secrets in the repo, pre-commit installed, verify dépendancies vulnérabilities, if secrets is exposed contact lead dev
+## 8. Security rules
+
+- No secrets in the repository.
+- `pre-commit` must be installed with both hook types (section 6.2).
+- Never bypass a hook with `--no-verify`.
+- If a secret is exposed, contact the lead dev immediately.
