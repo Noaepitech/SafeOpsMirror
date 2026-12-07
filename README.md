@@ -41,7 +41,7 @@ All Python dependencies are pinned in `requirements.txt`.
 | `models/user_model.py` | Data model of users. |
 | `models/books_model.py` | Data model of books. |
 | `database/` | Location of the SQLite file `database.db`. |
-| `Dockerfile` | Builds the Docker image of the application: multi-stage, non-root user, health check, base image pinned by digest. |
+| `Dockerfile` | Builds the Docker image of the application: multi-stage, Docker Hardened Image (`dhi.io`) pinned by digest, non-root user, health check, no shell in the final image. Building needs a free Docker account: `docker login dhi.io`. |
 | `docker-compose.yaml` | Starts two services: a secure one and a vulnerable one, depending on the `vulnerable` environment variable, each exposed on its own port (5001 and 5002). |
 
 ## 3. Data model
