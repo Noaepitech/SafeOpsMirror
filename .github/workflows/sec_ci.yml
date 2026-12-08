@@ -73,8 +73,8 @@ jobs:
         # redacted, so the artifact never holds the secret itself. Accepted
         # findings are listed with their reason in .betterleaksignore.
         run: |
-          mkdir reports
-          report="reports/betterleaks-$(date -u +%Y%m%dT%H%M%SZ).json"
+          mkdir ci-reports
+          report="ci-reports/betterleaks-$(date -u +%Y%m%dT%H%M%SZ).json"
           echo "REPORT=${report}" >> "${GITHUB_ENV}"
           betterleaks git . --no-banner --redact --report-format json --report-path "${report}"
 
@@ -83,5 +83,5 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: betterleaks-report
-          path: reports/
+          path: ci-reports/
           if-no-files-found: error
