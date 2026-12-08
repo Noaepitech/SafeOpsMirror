@@ -156,8 +156,13 @@ jobs:
           cache: pip
           cache-dependency-path: requirements.txt
 
-      - name: Install the application dependencies
-        run: python -m pip install --requirement requirements.txt
+      - name: Install the application dependencies in a virtual environment
+        # A venv holds only what requirements.txt installs, like the Docker image;
+        # the runner's own Python packages (setuptools, for example) stay out of
+        # the scan.
+        run: |
+          python -m venv "${RUNNER_TEMP}/venv"
+          "${RUNNER_TEMP}/venv/bin/python" -m pip install --requirement requirements.txt
 
       - name: Install Trivy (pinned release, checksum verified)
         run: |
@@ -172,12 +177,14 @@ jobs:
       - name: Scan the installed packages
         # rootfs on the installed environment also sees transitive dependencies
         # (for example Werkzeug), which trivy fs on requirements.txt misses. The
-        # full report (all severities) is written first, then the job fails on
-        # critical and high findings, whether or not a fix exists (SAF-13).
+        # full report (all severities, accepted findings included) is written
+        # first, then the job fails on critical and high findings that are not in
+        # .trivyignore, whether or not a fix exists (SAF-13).
         run: |
           mkdir ci-reports
-          packages="$(python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')"
-          trivy rootfs --scanners vuln --format json \
+          packages="$("${RUNNER_TEMP}/venv/bin/python" -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')"
+          : > "${RUNNER_TEMP}/no-ignore"
+          trivy rootfs --scanners vuln --format json --ignorefile "${RUNNER_TEMP}/no-ignore" \
             --output "ci-reports/trivy-$(date -u +%Y%m%dT%H%M%SZ).json" "${packages}"
           trivy rootfs --scanners vuln --severity CRITICAL,HIGH --exit-code 1 "${packages}"
 
