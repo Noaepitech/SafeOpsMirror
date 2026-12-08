@@ -1,6 +1,5 @@
 # Continuous Integration with security gates (SAF-23: skeleton).
-# The secret job is SAF-28 and the SAST job is SAF-29; the SCA job is added by
-# SAF-30. The thresholds they apply are in SECURITY.md, section 4.
+# The secret job is SAF-28, the SAST job is SAF-29 and the SCA job is SAF-30. The thresholds they apply are in SECURITY.md, section 4.
 name: Security CI
 
 on:
@@ -131,5 +130,61 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ruff-report
+          path: ci-reports/
+          if-no-files-found: error
+
+  sca:
+    name: SCA (Trivy, installed dependencies)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      # The checksum is the sha256 digest of the Linux-64bit asset of the release.
+      TRIVY_VERSION: 0.76.2
+      TRIVY_SHA256: bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.12 with the pip cache
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install the application dependencies
+        run: python -m pip install --requirement requirements.txt
+
+      - name: Install Trivy (pinned release, checksum verified)
+        run: |
+          archive="trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          curl --fail --silent --show-error --location --output "${RUNNER_TEMP}/${archive}" \
+            "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/${archive}"
+          echo "${TRIVY_SHA256}  ${RUNNER_TEMP}/${archive}" | sha256sum --check --strict
+          mkdir "${RUNNER_TEMP}/trivy"
+          tar --extract --gzip --file "${RUNNER_TEMP}/${archive}" --directory "${RUNNER_TEMP}/trivy" trivy
+          echo "${RUNNER_TEMP}/trivy" >> "${GITHUB_PATH}"
+
+      - name: Scan the installed packages
+        # rootfs on the installed environment also sees transitive dependencies
+        # (for example Werkzeug), which trivy fs on requirements.txt misses. The
+        # full report (all severities) is written first, then the job fails on
+        # critical and high findings, whether or not a fix exists (SAF-13).
+        run: |
+          mkdir ci-reports
+          packages="$(python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')"
+          trivy rootfs --scanners vuln --format json \
+            --output "ci-reports/trivy-$(date -u +%Y%m%dT%H%M%SZ).json" "${packages}"
+          trivy rootfs --scanners vuln --severity CRITICAL,HIGH --exit-code 1 "${packages}"
+
+      - name: Upload the full report
+        if: ${{ !cancelled() }} # keep the report when the scan fails
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: trivy-report
           path: ci-reports/
           if-no-files-found: error
