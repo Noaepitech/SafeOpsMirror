@@ -1,0 +1,9 @@
+# Accepted Betterleaks findings (SAF-13: no silent false positive).
+# One entry per finding: fingerprint, then the reason, the date and the review
+# date in the comment above it. Any change here needs two approvals.
+
+# README.md line 59 of commit 75c6b5f: the line quotes the application's own
+# call to the User constructor, to show that passwords are stored in clear
+# text. It is source code shown as an example, not a credential.
+# Accepted 2026-12-08. Review 2027-01-04. Triage entry: SAF-38 (to link).
+75c6b5f06f73b7197722fbe14164b8e1d777bb09:README.md:generic-password:59
