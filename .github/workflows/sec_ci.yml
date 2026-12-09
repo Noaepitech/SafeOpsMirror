@@ -123,6 +123,8 @@ jobs:
           ruff check --no-cache --extend-select S --output-format json \
             --output-file "ci-reports/ruff-$(date -u +%Y%m%dT%H%M%SZ).json" . || status=$?
           ruff check --no-cache --extend-select S --output-format concise . || true
+          # The same findings as annotations on the file and line (SAF-59).
+          ruff check --no-cache --extend-select S --output-format github . || true
           exit "${status}"
 
       - name: Upload the full report
@@ -290,6 +292,18 @@ jobs:
           PY
           cat ci-reports/cve-summary.md >> "${GITHUB_STEP_SUMMARY}"
 
+      - name: Annotate each finding on the run and the pull request
+        # One error per blocking critical or high finding, one notice per finding
+        # accepted in .trivyignore (with its debt entry), one warning per package
+        # for the others, and a table of every finding (SAF-59). It decides
+        # nothing: the gate is the scan step above, so a failure here must not
+        # turn the job red.
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: |
+          python3 .github/scripts/annotate_cves.py ci-reports requirements.txt .trivyignore ci-reports/cve-findings.md
+          cat ci-reports/cve-findings.md >> "${GITHUB_STEP_SUMMARY}"
+
       - name: Upload the full report
         if: ${{ !cancelled() }} # keep the report when the scan fails
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -329,7 +343,7 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           marker='<!-- sca-cve-count -->'
-          { echo "${marker}"; cat ci-reports/cve-summary.md; } > comment.md
+          { echo "${marker}"; cat ci-reports/cve-summary.md; cat ci-reports/cve-findings.md 2>/dev/null || true; } > comment.md
           id="$(gh api --paginate "repos/${REPO}/issues/${PR_NUMBER}/comments" \
             --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | contains(\"${marker}\"))) | .id" | head -n 1)"
           if [ -n "${id}" ]; then
