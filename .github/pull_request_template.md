@@ -25,4 +25,5 @@ Closes SAF-
 - [ ] No secrets, tokens or credentials are committed
 - [ ] Documentation updated (README, CONTRIBUTING, `docs/`) when relevant
 - [ ] Scan or audit reports added under `reports/` when relevant
+- [ ] Every `Security CI` check is green on this PR, none is missing: no merge while a gate is red or missing (`CONTRIBUTING.md`, section 7.1). If a gate is red on purpose, say why above
 - [ ] Reviewer assigned (lead dev, or project lead for the lead dev's PRs)

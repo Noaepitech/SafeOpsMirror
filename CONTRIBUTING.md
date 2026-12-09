@@ -1,6 +1,6 @@
 # Contributing to SafeOps
 
-> Last updated: 2026-12-07 – Modified by Noa
+> Last updated: 2026-12-09 – Modified by Ely
 
 This document explains how to contribute to this repository. Following it keeps `main` safe and the history readable.
 
@@ -20,6 +20,7 @@ This document explains how to contribute to this repository. Following it keeps 
 - **Never commit or push directly to `main`.** `main` holds the code that can reach production.
 - **One feature = one branch.** Every change is developed on its own branch created from `main`.
 - **Every change goes through a reviewed Pull Request (PR)** before it is merged.
+- **No merge while a CI gate is red or missing.** Every check of the `Security CI` workflow must pass on the PR (section 7.1).
 - **Never commit secrets** (tokens, passwords, keys).
 - **Never bypass the hooks.** `git commit --no-verify` (or `-n`) is forbidden. A blocked commit is fixed, not forced.
 
@@ -48,7 +49,7 @@ This document explains how to contribute to this repository. Following it keeps 
    ```
 
 5. Wait for review and fix any comments on the same branch.
-6. Merge only once the review is approved.
+6. Merge only once the review is approved **and** every CI check is green (section 7.1).
 
 ## 3. Types
 
@@ -147,7 +148,7 @@ The installation is correct when every hook shows `Passed` or `Skipped`.
 | `check-added-large-files` | commit | files larger than 500 KB |
 | `check-yaml` | commit | invalid YAML files |
 | `check-json` | commit | invalid JSON files |
-| `detect-private-key` | commit | private key headers (e.g. `BEGIN RSA PRIVATE KEY`) |
+| `detect-private-key` | commit | private key headers (RSA, SSH, PGP) |
 | `betterleaks` | commit | secrets (tokens, passwords, API keys) |
 | `ruff-check` | commit | Python lint and security issues |
 | `hadolint` | commit | Dockerfile bad practices |
@@ -180,6 +181,16 @@ Review rules:
 
 - The lead dev reviews the changes and validates the merge.
 - The lead dev's own changes are reviewed by the project chief.
+
+### 7.1 CI gates
+
+The `Security CI` workflow (`.github/workflows/sec_ci.yml`) runs on every push and every pull request to `main`. Its jobs are the gates (secret scan, SAST and dependency scan). They fail when their threshold is crossed (`SECURITY.md`, section 4).
+
+- **Do not merge a PR while a gate is red.** A red check is not skipped, retried until it passes, or waved through: it is fixed, or the finding is triaged and recorded as a justified entry (`SECURITY.md`, section 4.3).
+- **Do not merge a PR while a gate is missing.** A check that did not run (workflow not triggered, job cancelled) counts as red.
+- **The reviewer checks the gates before approving**, and says so in the review. An approval does not replace a green check.
+- **GitHub does not enforce this.** `main` has no branch protection (section 1), so a merge with a red gate is not technically blocked. The rule holds only if every member applies it.
+- **A PR that fails on purpose** (for example one that adds a gate before the fix that makes it pass) states it in its description and is merged together with, or after, the fix.
 
 ## 8. Security rules
 
