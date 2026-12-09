@@ -2,7 +2,7 @@
   <img alt="Project logo" src="docs/images/logo.png" width="320">
 </p>
 
-<h1 align="center">SafeOps</h1>
+<h3 align="center">SafeOps</h3>
 
 <p align="center"><strong>Map of the VAmPI application</strong></p>
 
