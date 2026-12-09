@@ -1,5 +1,5 @@
 # Continuous Integration with security gates (SAF-23: skeleton).
-# The secret job is SAF-28, the SAST job is SAF-29 and the SCA job is SAF-30. The thresholds they apply are in SECURITY.md, section 4.
+# The secret job is SAF-28, the SAST job is SAF-29, the SCA job is SAF-30 and the Dockerfile lint job is SAF-56. The thresholds they apply are in SECURITY.md, section 4.
 name: Security CI
 
 on:
@@ -130,6 +130,52 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ruff-report
+          path: ci-reports/
+          if-no-files-found: error
+
+  hadolint:
+    name: Dockerfile lint (hadolint)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      # Same version as the pre-commit hook (.pre-commit-config.yaml). The
+      # checksum is the hadolint-linux-x86_64 line of the release's
+      # checksums.sha256 (SAF-56).
+      HADOLINT_VERSION: 2.15.1
+      HADOLINT_SHA256: c7187db94eeeeca956519a6af171adc31453941a1e777961f6e680f697c8c507
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install hadolint (pinned release, checksum verified)
+        run: |
+          mkdir "${RUNNER_TEMP}/hadolint"
+          curl --fail --silent --show-error --location --output "${RUNNER_TEMP}/hadolint/hadolint" \
+            "https://github.com/hadolint/hadolint/releases/download/v${HADOLINT_VERSION}/hadolint-linux-x86_64"
+          echo "${HADOLINT_SHA256}  ${RUNNER_TEMP}/hadolint/hadolint" | sha256sum --check --strict
+          chmod +x "${RUNNER_TEMP}/hadolint/hadolint"
+          echo "${RUNNER_TEMP}/hadolint" >> "${GITHUB_PATH}"
+
+      - name: Lint the Dockerfile
+        # Same defaults as the hook: any finding fails the job (SAF-13: any alert
+        # of an enabled rule blocks). The JSON report is written first, then the
+        # findings are printed in the log, then the job fails if there were any.
+        run: |
+          mkdir ci-reports
+          status=0
+          hadolint --format json Dockerfile > "ci-reports/hadolint-$(date -u +%Y%m%dT%H%M%SZ).json" || status=$?
+          hadolint Dockerfile || true
+          exit "${status}"
+
+      - name: Upload the full report
+        if: ${{ !cancelled() }} # keep the report when the lint fails
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hadolint-report
           path: ci-reports/
           if-no-files-found: error
 
