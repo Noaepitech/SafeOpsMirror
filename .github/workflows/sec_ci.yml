@@ -1,5 +1,5 @@
 # Continuous Integration with security gates (SAF-23: skeleton).
-# The secret job is SAF-28, the SAST job is SAF-29 and the SCA job is SAF-30. The thresholds they apply are in SECURITY.md, section 4.
+# The secret job is SAF-28, the SAST job is SAF-29 and the SCA job is SAF-30 (its CVE count per severity, SAF-33). The thresholds they apply are in SECURITY.md, section 4.
 name: Security CI
 
 on:
@@ -187,6 +187,39 @@ jobs:
           trivy rootfs --scanners vuln --format json --ignorefile "${RUNNER_TEMP}/no-ignore" \
             --output "ci-reports/trivy-$(date -u +%Y%m%dT%H%M%SZ).json" "${packages}"
           trivy rootfs --scanners vuln --severity CRITICAL,HIGH --exit-code 1 "${packages}"
+
+      - name: Publish the CVE count per severity
+        # Writes the job summary from the full JSON report, so the counts show on
+        # every run, even when the scan fails (SAF-33). It needs no permission:
+        # the summary is a file of the runner, not a call to the GitHub API.
+        if: ${{ !cancelled() }}
+        run: |
+          python3 - <<'PY' >> "${GITHUB_STEP_SUMMARY}"
+          import glob
+          import json
+
+          print("## Dependency vulnerabilities by severity (Trivy)\n")
+          reports = sorted(glob.glob("ci-reports/trivy-*.json"))
+          if not reports:
+              print("No report was written: the scan did not finish.")
+              raise SystemExit(0)
+          with open(reports[-1], encoding="utf-8") as report:
+              data = json.load(report)
+          found = {}
+          for result in data.get("Results", []):
+              for vuln in result.get("Vulnerabilities") or []:
+                  key = (vuln["VulnerabilityID"], vuln["PkgName"], vuln["InstalledVersion"])
+                  found[key] = vuln.get("Severity", "UNKNOWN")
+          print("| Severity | Count |")
+          print("| --- | ---: |")
+          for severity in ("CRITICAL", "HIGH", "MEDIUM", "LOW", "UNKNOWN"):
+              count = sum(1 for level in found.values() if level == severity)
+              print(f"| {severity.capitalize()} | {count} |")
+          print(f"| **Total** | **{len(found)}** |")
+          print()
+          print("The count includes the findings accepted in `.trivyignore`. Only critical and high")
+          print("findings that are not accepted fail the job (SECURITY.md, section 4).")
+          PY
 
       - name: Upload the full report
         if: ${{ !cancelled() }} # keep the report when the scan fails
