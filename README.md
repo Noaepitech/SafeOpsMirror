@@ -1,4 +1,10 @@
-# SafeOps – Map of the VAmPI application
+<p align="center">
+  <img alt="Project logo" src="docs/images/logo.png" width="320">
+</p>
+
+<h1 align="center">SafeOps</h1>
+
+<p align="center"><strong>Map of the VAmPI application</strong></p>
 
 <p align="center">
   <a href="https://github.com/Noaepitech/SafeOpsMirror/actions/workflows/sec_ci.yml"><img alt="Security CI" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FNoaepitech%2FSafeOpsMirror%2Fbadges%2Fsecurity-ci.json&style=for-the-badge&labelColor=1f2328"></a>
