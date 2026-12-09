@@ -15,7 +15,7 @@ Sources are the project's Decision Log and the `hook-benchmark` document (Linear
 | [3. Pre-commit hooks](#3-pre-commit-hooks) | Hooks selected, configuration file not yet in the repository |
 | [4. Thresholds and false positives](#4-thresholds-and-false-positives) | Strategy written (SAF-17); false-positive files to be written (SAF-38) |
 | [5. Container](#5-container) | Written |
-| [6. CI and CD](#6-ci-and-cd) | To be written (SAF-51) |
+| [6. CI and CD](#6-ci-and-cd) | Written (SAF-51, SAF-17) |
 
 ## 1. Git workflow
 
@@ -127,11 +127,11 @@ Measured on VAmPI `f16052d` (benchmark of 2026-12-03). A hook is only as good as
 | Bypass | A hook can be skipped with `git commit --no-verify`, or by not installing it. CONTRIBUTING.md forbids it, but nothing on the server side blocks such a commit (see section 1). |
 | `conventional-pre-commit` | No fine control of line length or case. |
 
-Each gap is meant to be covered by a CI gate (`sec_ci.yml`); see section 6 once written. The benchmark mentions for example `detect-secrets` or semgrep with local rules for the secrets missed by `betterleaks`, and Trivy config or checkov for the root user. These are proposals from the benchmark, not decisions yet.
+Each gap is meant to be covered by a CI gate (`sec_ci.yml`); see section 6. The benchmark mentions for example `detect-secrets` or semgrep with local rules for the secrets missed by `betterleaks`, and Trivy config or checkov for the root user. These are proposals from the benchmark, not decisions yet.
 
 ## 4. Thresholds and false positives
 
-> **Status.** The threshold strategy below is decided (SAF-13, Decision Log, 2026-12-07, by Ely and Noa) and written up here (SAF-17). The CI and CD gates that apply it are not in the repository yet (SAF-28 to SAF-30, SAF-43). Until they exist, only the pre-commit hooks of section 3 enforce part of it. The false-positive files (`.trivyignore` and similar) are not written yet (SAF-38).
+> **Status.** The threshold strategy below is decided (SAF-13, Decision Log, 2026-12-07, by Ely and Noa) and written up here (SAF-17). The CI and CD gates that apply it are in the repository; their consistency with this section is checked in section 6.6.
 
 ### 4.1 Purpose
 
@@ -184,7 +184,7 @@ The flaws that the SAST finds in VAmPI (V4, V8, V9) are fixed with minimal chang
 - No tool detects the logic flaws V1 and V2.
 - Critical and high with no exception can block a release on a CVE without a fix until a justified entry has been reviewed.
 - CVE counts change every day with the vulnerability database, and the image scan needs the network.
-- The consistency between this section and the thresholds configured in the workflows is **not checked yet**: it must be checked when the gates are merged.
+- The consistency between this section and the thresholds configured in the workflows was checked by reading on 2026-12-09 (section 6.6). It must be checked again when a gate or a threshold changes.
 
 ### 4.7 False-positive files
 
@@ -248,4 +248,97 @@ The 15 dependency vulnerabilities and the 23 in the image are the same pinned de
 
 ## 6. CI and CD
 
-To be written in SAF-51 (`sec_ci.yml` and `sec_cd.yml`).
+> **Status.** Written for SAF-51 and SAF-17 from the workflow files on `main` at commit `f01b38a` (2026-12-09). The CI is [`sec_ci.yml`](.github/workflows/sec_ci.yml); the CD is [`sec_cd.yml`](.github/workflows/sec_cd.yml). Durations and counts come from the GitHub Actions runs named in each table and change with every run.
+
+### 6.1 Overview
+
+| | CI (`sec_ci.yml`) | CD (`sec_cd.yml`) |
+| --- | --- | --- |
+| Trigger | `push` on `main` and `pull_request` on `main`. | `push` of a tag `v*` only. A merge on `main` runs the CI and nothing else (Decision Log, 2026-12-08, SAF-37). |
+| Purpose | Stop a change with a secret, an insecure code pattern, a critical or high dependency vulnerability or a Dockerfile lint finding. | Build the image, scan it, sign it, attest its provenance and attach its SBOM to a release. |
+| Jobs | `dependencies`, `secrets`, `sast`, `hadolint`, `sca`, `sca-comment`, `badges`. | `verify-tag`, `build-push`, `scan-image`, `sbom-release`, `sign-image`, `attest-provenance`. |
+| Concurrency | One run per branch or pull request: a new push cancels the previous run. | A delivery in progress is never cancelled, because stopping halfway could leave an image pushed and not signed. |
+
+### 6.2 CI gates
+
+Each gate follows the thresholds of section 4. A gate fails the job; GitHub does not stop the merge (section 1).
+
+| Job | Purpose | Method and tool | Limitations |
+| --- | --- | --- | --- |
+| `secrets` (SAF-28) | Block any secret that reaches the repository. | Betterleaks 1.10.1, the same version as the hook, installed from the release archive after a SHA-256 check. `betterleaks git` scans the full history of the checked-out ref (`fetch-depth: 0`), not only the last commit. Any finding fails the job. The report is redacted, so the artifact `betterleaks-report` never holds the secret. Accepted findings are listed with their reason in `.betterleaksignore`. | Same blind spots as the hook: it misses the hardcoded `SECRET_KEY` of V8 (the SAST gate covers it, rule S105) and one secret of the seeded benchmark set (Decision Log, 2026-12-08). It scans the history of the pushed ref only. |
+| `sast` (SAF-29) | Block insecure code patterns in the Python code. | ruff 0.17.6, the same version and rules as the hook (`--extend-select S`), installed after a SHA-256 check. Any alert fails the job, with no severity filter. Report in the artifact `ruff-report`. | The `S` rules are a port of the Bandit rules, so this is not a second opinion. No detection of the logic flaws V1 and V2, and no rule for `debug=True` on this application. It reads Python only: no Dockerfile, no workflow, no YAML. ruff skips some folders by default. |
+| `hadolint` (SAF-56) | Rerun the Dockerfile lint of the hook, so a skipped hook is still caught. | hadolint 2.15.1, same version as the hook, SHA-256 checked. Any finding fails the job. Report in the artifact `hadolint-report`. | Does not see root execution (DS-0002) or the missing `HEALTHCHECK` (DS-0026). It is not a threshold of the subject, which asks for secrets, SAST and SCA. |
+| `sca` (SAF-30) | Block critical and high vulnerabilities in the dependencies. | Trivy 0.76.2, SHA-256 checked. `trivy rootfs` scans the packages installed from `requirements.txt` in a virtual environment, so transitive dependencies are included (for example Werkzeug). The full report (all severities, accepted findings included) is written first, then a second pass fails the job on critical and high findings, whether or not a fix exists. `.trivyignore` holds the accepted ones, with an expiry date. The table of counts goes to the job summary (SAF-33). | Needs the network and the Trivy database, which is downloaded on each run (it is not cached here). Counts change daily with the database. It scans declared and installed Python packages only, not the system packages of the image (that is the CD image scan). |
+| `sca-comment` (SAF-33) | Put the counts where the reviewer reads, in the conversation of the pull request. | Posts one comment per pull request from the artifact of the `sca` job, updated on every push (found again by a hidden marker and by its author). Only on pull requests. `continue-on-error`. | A failed comment does not turn the check red. It does not work for a pull request from a fork (read-only token). Comments live on the source repository and are not mirrored to Epitech. |
+| `badges` (SAF-33) | Show the state of the gates and the critical and high counts in the README. | Only on a push to `main`, after `secrets`, `sast` and `sca`. A script writes three shields.io endpoint files from the Trivy report and force-pushes them as a single commit to the `badges` branch, never to `main`. `continue-on-error`. | Depends on shields.io, a third party, and needs a public repository. If the push fails, the badges stay as they were. The `badges` branch must not be protected against force pushes. The counts describe the last run on `main`. |
+| `dependencies` | Install the dependencies once with the pip cache. | `setup-python` with `cache: pip`, keyed on the hash of `requirements.txt`. | Nothing consumes its result: it only checks that the pinned dependencies install, and warms the cache. |
+
+### 6.3 CD steps
+
+The CD has run on the tags `v0.1.0` to `v0.1.3` (2026-12-09): `v0.1.0` and `v0.1.1` failed at the provenance attestation (`No credentials found for registry ghcr.io`), `v0.1.2` was cancelled, and `v0.1.3` succeeded on all six jobs after the GHCR login fix of PR #7.
+
+| Job | Purpose | Method and tool | Limitations |
+| --- | --- | --- | --- |
+| `verify-tag` | Make sure only reviewed and green code is delivered. | Checks the tag format (`vX.Y.Z`), that the tagged commit is in the history of `main`, and that `sec_ci.yml` succeeded on this commit (push on `main`). | A tag can be pushed on any commit by anyone with write access: there is no tag protection, so this job is the only control. The check on `main` relies on the history, which is only as reliable as the merge discipline of section 1. |
+| `build-push` | Build the image and push it by digest to GHCR. | Multi-stage Dockerfile of section 5, built with Buildx and the GitHub Actions layer cache. The hardened base image needs a read-only `dhi.io` token (secrets `DHI_USERNAME`, `DHI_TOKEN`). The image is tagged with the tag and the commit SHA. | The base image needs a Docker account, and the token is an extra secret to guard. The `dhi.io` Community tier has no fix-time guarantee for critical and high CVE (section 5.4). |
+| `scan-image` | Block a vulnerable image before it is signed. | Trivy, by digest, through `aquasecurity/trivy-action`. The full report (all severities) is written first and never fails, then critical and high vulnerabilities fail the job, with the default `.trivyignore`. The counts go to the job summary. Report in the artifact `trivy-image-report`. | The action runs Trivy 0.70.0 (seen in the log of the run of `v0.1.3`), not the 0.76.2 pinned in the CI: two versions of the same tool give different counts. The image scan runs only on a tag, not on a pull request. |
+| `sbom-release` | Give consumers the list of components. | Trivy generates a CycloneDX SBOM of the image, attached to the GitHub release of the tag (created if missing). | The SBOM is attached to the release, not signed itself. Its content depends on what Trivy detects in the image. |
+| `sign-image` | Prove the image comes from this workflow. | Cosign keyless signature by digest (OIDC token of the workflow, no stored key), then verification: identity is `sec_cd.yml` on this tag, issuer is GitHub. Needs the scan to pass first. | The verification runs in the same workflow that signed. A consumer must run the same `cosign verify` to check it. |
+| `attest-provenance` | Record how the image was built. | `actions/attest-build-provenance` (SLSA provenance, signed by the workflow, stored in GHCR and in GitHub), then `gh attestation verify`. | Needs a public repository or a plan that supports attestations. The two first runs failed here (see above). |
+
+### 6.4 Workflow hardening
+
+- **Token permissions.** Each workflow sets `permissions: {}` at the top. Each job opens only what it needs:
+
+| Job | Permissions |
+| --- | --- |
+| CI: `dependencies`, `secrets`, `sast`, `hadolint`, `sca` | `contents: read` |
+| CI: `sca-comment` | `pull-requests: write` |
+| CI: `badges` | `contents: write` (pushes the `badges` branch only) |
+| CD: `verify-tag` | `contents: read`, `actions: read` |
+| CD: `build-push` | `contents: read`, `packages: write` |
+| CD: `scan-image` | `contents: read`, `packages: read` |
+| CD: `sbom-release` | `contents: write`, `packages: read` |
+| CD: `sign-image` | `packages: write`, `id-token: write` |
+| CD: `attest-provenance` | `packages: write`, `id-token: write`, `attestations: write` |
+
+  The jobs that install or run third-party code (`sca`) keep `contents: read`; write permissions are on small jobs that run only a script of the repository or the `gh` client. `actions/checkout` uses `persist-credentials: false`, except in `badges`, which needs the token to push.
+- **Pinning.** Every `uses:` is pinned by the 40-character commit SHA, with the tag in a comment (checked on 2026-12-09: no action is referenced by a tag or a branch). Every tool downloaded in the CI is pinned by version and by SHA-256 checksum, verified with `sha256sum --check` before use.
+- **Ephemeral runners.** All 13 jobs of both workflows run on `runs-on: ubuntu-24.04`, a GitHub-hosted runner created for the job and destroyed afterwards. **No self-hosted runner is used** (checked on 2026-12-09 by reading every `runs-on` line).
+- **Timeouts.** Each job has a `timeout-minutes` (2 to 10), so a stuck job cannot run for hours. The CD timeouts on its longest chain (`verify-tag`, `build-push`, `scan-image`, then one of the last three jobs) add up to 11 minutes, so the 10-minute target holds because the jobs end early in practice (6.5), not because of the timeouts.
+- **No secret in the repository.** The CD uses `GITHUB_TOKEN`, the OIDC token (no stored signing key) and one read-only `dhi.io` token as a repository secret.
+- **Reports.** Each gate uploads its full report as an artifact, with a UTC timestamp in the file name. Artifacts expire according to the repository retention.
+
+Limitations: no scan of the workflow files themselves (for example with a workflow linter); no branch protection or required check, so nothing makes a green CI mandatory for a merge (section 1, SAF-36); the third-party actions are pinned but not audited; the `dhi.io` token and the shields.io dependency are trust points outside the repository.
+
+### 6.5 Caching and duration
+
+Target of the subject: pipelines in less than 10 minutes, with aggressive caching and no monolithic pipeline.
+
+- **Parallel jobs.** The CI jobs have no `needs` between them, except `sca-comment` (after `sca`) and `badges` (after the three gates). The five scans start together, so the duration is that of the slowest job, `sca`. In the CD, `sbom-release`, `sign-image` and `attest-provenance` run in parallel after `scan-image`.
+- **Caches.** pip: `setup-python` with `cache: pip`, hit confirmed in the logs of the run of `f01b38a` for `dependencies` and `sca` (`Cache restored successfully`). Docker layers: `cache-from` and `cache-to: type=gha` in `build-push`; the log of `v0.1.3` shows `importing cache manifest from gha`. Trivy binary: `trivy-action` with `cache: true`; the log of `v0.1.3` shows a hit on the binary (second and third use) and no hit on the vulnerability database. The CI `sca` job installs Trivy from the release archive and downloads the database on each run, without cache.
+- **Measured durations.** From the start of the run to its last update (GitHub Actions run data, 2026-12-09):
+
+| Workflow | Run | Result | Duration |
+| --- | --- | --- | --- |
+| CI, push on `main` | `3e00f9e`, run 48285020805 | success | 53 s |
+| CI, push on `main` | `90ec9c8`, run 48287557172 | success | 30 s |
+| CI, push on `main` | `72ae438`, run 48316511992 | success | 28 s |
+| CI, push on `main` | `f01b38a`, run 48327706490 | success | 42 s |
+| CD, tag `v0.1.3` | run 48317523546 | success | 2 min 23 s (build 70 s, image scan 33 s) |
+
+  Four consecutive CI runs on `main` and the one successful CD run are far under 10 minutes. The slowest CI job is `sca` (23 to 41 s). The CD figure covers one successful run only; the cache state changes from one run to another.
+
+### 6.6 Consistency with the thresholds (SAF-17)
+
+Checked by reading the workflow files on 2026-12-09. A red run for each gate is not recorded in this document.
+
+| Threshold of section 4 | Configured in | Match |
+| --- | --- | --- |
+| Any secret blocks. | `secrets`: `betterleaks git`, no severity filter, non-zero exit on a finding. | Yes. |
+| Any alert of an enabled security rule blocks, with no severity filter. | `sast`: `ruff check --extend-select S`, exit code kept. | Yes. |
+| SCA: critical and high block, with or without a fix. | `sca`: `trivy rootfs --severity CRITICAL,HIGH --exit-code 1`, no `--ignore-unfixed`. | Yes. Findings accepted in `.trivyignore` do not block (D-001, expires 2027-01-04). `UNKNOWN` severity does not block. |
+| Medium and low: reported, not blocking. | The count table in the job summary and the pull request comment. | Yes. |
+| Image: critical and high block publication, scanned by digest, signature verified. | `scan-image` (`IMAGE_REF` with the digest, `severity: CRITICAL,HIGH`, `exit-code: "1"`); `sign-image` runs after it and verifies with `cosign verify`. | Yes, seen on `v0.1.3`. The tool version differs from the CI (6.3). |
+| Pre-commit: any hook failure blocks. | `.pre-commit-config.yaml`. | Yes, locally only (section 3.3). |
+| Ignore entries have a reason and a review date. | `.trivyignore` (`exp:`) and `.betterleaksignore` (comments). | Written by hand; not checked by a tool yet (SAF-38). |
