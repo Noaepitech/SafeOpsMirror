@@ -26,6 +26,7 @@ It documents the tech stack, the components, the data model, the data flow and t
 5. [Routes and exposure](#5-routes-and-exposure)
 6. [Other exposure points](#6-other-exposure-points)
 7. [Build, configure and run locally](#7-build-configure-and-run-locally)
+8. [CI and CD workflows](#8-ci-and-cd-workflows)
 
 ## 1. Tech stack
 
@@ -184,3 +185,65 @@ docker compose down
 | The build fails on `dhi.io` with an authentication error | Run `docker login dhi.io` with your Docker account. |
 | `port is already allocated` | Another program uses port 5001 or 5002: set `VAMPI_SECURE_PORT` or `VAMPI_VULNERABLE_PORT`. |
 | A service stays `starting` | Look at `docker compose logs vampi-secure`. |
+
+## 8. CI and CD workflows
+
+Two workflows protect the repository, both on GitHub-hosted runners (new virtual machine for each run), with no permission by default and each job opening only what it needs. The mechanisms, thresholds and limits are described in [`SECURITY.md`](SECURITY.md) (sections 4 and 6); this section gives the overview. The runs and their CVE counts are in [`docs/pipeline-runs.md`](docs/pipeline-runs.md).
+
+| Workflow | File | Trigger | Role |
+| --- | --- | --- | --- |
+| Security CI | [`sec_ci.yml`](.github/workflows/sec_ci.yml) | `push` and `pull_request` on `main` | Gates every change: secrets, SAST, dependencies, Dockerfile, documented exceptions |
+| Security CD | [`sec_cd.yml`](.github/workflows/sec_cd.yml) | `push` of a tag `v*` | Builds, scans, signs and attests the image published on GHCR |
+
+### 8.1 Security CI
+
+Every job starts at the same time, except the three that need a result (arrows).
+
+```mermaid
+flowchart LR
+    T1([push or pull request on main]) --> dependencies
+    T1 --> secrets
+    T1 --> sast
+    T1 --> hadolint
+    T1 --> ignore-files
+    T1 --> sca
+    sca -->|pull request| sca-comment
+    secrets -->|push on main| badges
+    sast -->|push on main| badges
+    sca -->|push on main| badges
+```
+
+| Job | Responsibility | Fails when |
+| --- | --- | --- |
+| `dependencies` | Installs `requirements.txt` with a pip cache, to keep the cache warm | The installation fails |
+| `secrets` | Betterleaks scans the repository and its history | A secret is found and not documented as accepted |
+| `sast` | ruff with the security rules (`S`), alerts also shown as annotations | Any alert |
+| `hadolint` | Lints the `Dockerfile`, report as an artifact | Hadolint exits with an error |
+| `ignore-files` | Checks that every accepted finding (`.trivyignore`, `.betterleaksignore`, inline allow) has a rationale, a triage id, a date and an unexpired review date | An entry is incomplete or expired |
+| `sca` | Trivy scans the installed dependencies, one annotation per finding, report as an artifact, counts in the job summary | A critical or high finding is not accepted |
+| `sca-comment` | Posts the CVE count per severity and the table of findings as one comment on the pull request | Never blocks |
+| `badges` | On `main` only: publishes the counts on the `badges` branch, read by the badges at the top of this file | Never blocks |
+
+### 8.2 Security CD
+
+The image is signed only if it passed the scan. The last three jobs run in parallel once the scan is done.
+
+```mermaid
+flowchart LR
+    T2([tag v*]) --> verify-tag --> build-push --> scan-image
+    scan-image --> sign-image
+    scan-image --> attest-provenance
+    scan-image --> sbom-release --> attest-sbom
+```
+
+| Job | Responsibility |
+| --- | --- |
+| `verify-tag` | Checks that the tag is `vX.Y.Z`, that the tagged commit is in `main` (so reviewed through a pull request) and that `sec_ci.yml` passed on it, before anything is built |
+| `build-push` | Builds the image and pushes it to GHCR, by digest |
+| `scan-image` | Trivy scans the pushed image, by digest |
+| `sbom-release` | Generates the CycloneDX SBOM and attaches it to the release |
+| `sign-image` | Signs the image with Cosign (keyless) and verifies the signature |
+| `attest-provenance` | Attests the build provenance and verifies it |
+| `attest-sbom` | Attaches the SBOM to the image as a signed attestation and verifies it |
+
+The diagrams follow the `needs` of the workflows on `main` (2026-12-09). If a job is added or its dependencies change, update them in the same pull request.
