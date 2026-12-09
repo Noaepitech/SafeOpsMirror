@@ -1,0 +1,8 @@
+# Accepted Trivy findings (SAF-13: no silent exception). Each entry points to
+# the security debt register, docs/security-debt.md, which holds the risk, the
+# reason and the review. exp: makes the gate fail again on the review date.
+# Any change here needs two approvals.
+
+# Werkzeug 2.2.3, high. Fix is Werkzeug 3.0.3, blocked by connexion 2.14.2.
+# Register entry D-001. Accepted 2026-12-08.
+CVE-2024-34069 exp:2027-01-04

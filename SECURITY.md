@@ -159,7 +159,7 @@ For each question the team picked the most cautious option it can reach.
 
 ### 4.4 Acceptable vulnerabilities
 
-A vulnerability may stay only if one of these holds, and it is then written in the security debt register (SAF-39):
+A vulnerability may stay only if one of these holds, and it is then written in the security debt register, [`docs/security-debt.md`](docs/security-debt.md) (SAF-39):
 
 1. No fix is published.
 2. It is not exploitable in our usage, and the proof is given.
