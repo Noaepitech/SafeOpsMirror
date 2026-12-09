@@ -1,8 +1,6 @@
 # SafeOps – Map of the VAmPI application
 
-[![Security CI](https://github.com/Noaepitech/SafeOpsMirror/actions/workflows/sec_ci.yml/badge.svg?branch=main)](https://github.com/Noaepitech/SafeOpsMirror/actions/workflows/sec_ci.yml)
-
-> Last updated: 2026-12-09 – Modified by Ely
+> Last updated: 2026-12-02 – Modified by Noa
 
 This README maps the application we take over for the SafeOps project: [VAmPI](https://github.com/erev0s/VAmPI), a deliberately vulnerable REST API, pinned at commit `f16052d`.
 It documents the tech stack, the components, the data model, the data flow and the exposure points.
