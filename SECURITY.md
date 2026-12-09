@@ -32,6 +32,7 @@ The rules are written in [CONTRIBUTING.md](CONTRIBUTING.md) and repeated in the 
 - Commit messages follow Conventional Commits.
 - Every change goes through a Pull Request, reviewed by at least one teammate. The lead dev reviews contributors; the project lead reviews the lead dev.
 - No secrets in the repository. If a secret is exposed, contact the lead dev.
+- No merge while a CI gate is red or missing. The reviewer checks the `Security CI` checks before approving (CONTRIBUTING.md, section 7.1; SAF-36).
 - The PR template asks for the linked issue, a summary, the security impact and a checklist.
 
 ### Limitations
@@ -43,6 +44,8 @@ Nothing technically prevents:
 - a direct push to `main`;
 - a force-push or a branch deletion;
 - a merge without a review or with a failing check.
+
+The rule "no merge while a gate is red or missing" is therefore **not enforced by GitHub**: a merge button stays available on a red PR. Only the reviewer's check and the team's discipline stop it.
 
 The rules rely on team discipline and on the review. A mistake stays visible in the Git history.
 
