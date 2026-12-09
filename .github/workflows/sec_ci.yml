@@ -1,5 +1,5 @@
 # Continuous Integration with security gates (SAF-23: skeleton).
-# The secret job is SAF-28, the SAST job is SAF-29, the SCA job is SAF-30 (its CVE count per severity, SAF-33) and the Dockerfile lint job is SAF-56. The thresholds they apply are in SECURITY.md, section 4.
+# The secret job is SAF-28, the SAST job is SAF-29, the SCA job is SAF-30 (its CVE count per severity, SAF-33), the Dockerfile lint job is SAF-56 and the accepted-findings check is SAF-38. The thresholds they apply are in SECURITY.md, section 4.
 name: Security CI
 
 on:
@@ -178,6 +178,25 @@ jobs:
           name: hadolint-report
           path: ci-reports/
           if-no-files-found: error
+
+  ignore-files:
+    name: Accepted findings are documented
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the ignore files and the inline suppressions
+        # Every entry of .trivyignore and .betterleaksignore, and every inline
+        # suppression in the code, needs an acceptance date, a triage entry and a
+        # review date that has not passed (SAF-38, SECURITY.md section 4.3). A
+        # missing or expired one fails the job: nothing is hidden silently.
+        run: python3 .github/scripts/check_ignore_entries.py
 
   sca:
     name: SCA (Trivy, installed dependencies)
