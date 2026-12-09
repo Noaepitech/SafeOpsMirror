@@ -1,9 +1,12 @@
 # Accepted Betterleaks findings (SAF-13: no silent false positive).
-# One entry per finding: fingerprint, then the reason, the date and the review
-# date in the comment above it. Any change here needs two approvals.
+# One entry per finding: fingerprint, then the reason, the date, the review date
+# and the triage entry in the comment above it. A suppression written inline in
+# the code (betterleaks allow comment) follows the same rule. The format is
+# checked in CI (.github/scripts/check_ignore_entries.py). Any change here needs
+# two approvals.
 
 # README.md line 59 of commit 75c6b5f: the line quotes the application's own
 # call to the User constructor, to show that passwords are stored in clear
 # text. It is source code shown as an example, not a credential.
-# Accepted 2026-12-08. Review 2027-01-04. Triage entry: SAF-38 (to link).
+# Triage entry F-002 (Findings Triage Log, SAF-34). Accepted 2026-12-08. Review 2027-01-04.
 75c6b5f06f73b7197722fbe14164b8e1d777bb09:README.md:generic-password:59

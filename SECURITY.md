@@ -13,7 +13,7 @@ Sources are the project's Decision Log and the `hook-benchmark` document (Linear
 | [1. Git workflow](#1-git-workflow) | Written |
 | [2. `.gitignore`](#2-gitignore) | Written |
 | [3. Pre-commit hooks](#3-pre-commit-hooks) | Hooks selected, configuration file not yet in the repository |
-| [4. Thresholds and false positives](#4-thresholds-and-false-positives) | Strategy written (SAF-17); false-positive files to be written (SAF-38) |
+| [4. Thresholds and false positives](#4-thresholds-and-false-positives) | Written (SAF-17, SAF-38) |
 | [5. Container](#5-container) | Written |
 | [6. CI and CD](#6-ci-and-cd) | Written (SAF-51, SAF-17) |
 
@@ -158,7 +158,7 @@ For each question the team picked the most cautious option it can reach.
 - **No silent tolerance.** Every false positive is triaged and justified. There is no numeric tolerance (for example "5 % of alerts").
 - **No lowering of the global thresholds.** The threshold never changes for one special case, and a gate is never disabled. Instead, each finding gets **one entry** in the ignore file of its tool, with a reason, a date, a link to the Findings Triage Log and a review date (SAF-38).
 - **Review.** Every ignore or debt entry is reviewed in the pull request by the lead dev and by a second reviewer (two approvals).
-- **Existing example.** The `Password` status line in `api_views/users.py` is marked `betterleaks:allow` with a triage comment (SAF-34), to be reviewed by 2026-12-18.
+- **Existing example.** The `Password` status line in `api_views/users.py` is marked `betterleaks:allow` with a triage comment (entry F-001, SAF-34), to be reviewed by 2026-12-18.
 
 ### 4.4 Acceptable vulnerabilities
 
@@ -188,7 +188,33 @@ The flaws that the SAST finds in VAmPI (V4, V8, V9) are fixed with minimal chang
 
 ### 4.7 False-positive files
 
-To be written in SAF-38: one file per tool that needs it, listed here with its entry format.
+One file per tool that has an accepted finding (SAF-38). A tool with no accepted finding has no file: an empty file would only suggest an exception that does not exist.
+
+| Tool | File | Accepted today | Notes |
+| --- | --- | --- | --- |
+| Trivy (SCA, image) | [`.trivyignore`](.trivyignore) | 1: CVE-2024-34069 (D-001, F-003) | Read by Trivy by default, in the SCA job and in the CD image scan. Each entry ends with `exp:<date>`: after that date the gate fails again. |
+| Betterleaks (secrets) | [`.betterleaksignore`](.betterleaksignore) | 1: `README.md` line 59 of commit `75c6b5f` (F-002) | One fingerprint per finding (`commit:file:rule:line`). |
+| Betterleaks, inline | `api_views/users.py` line 205 | 1: the `'Updated.'` status message (F-001) | A `betterleaks:allow` comment, needed so the pre-commit hook accepts a new commit. |
+| ruff (SAST) | none | 0 | No `# noqa` and no per-file ignore: the code passes the `S` rules as it is. |
+| hadolint | none | 0 | No `# hadolint ignore` and no `.hadolint.yaml`. |
+
+**Entry format.** Whatever the file, an entry carries, in the comment above it or on its line:
+
+1. the reason, in a sentence (why it is not a real vulnerability, or why it stays);
+2. `Accepted YYYY-MM-DD`;
+3. the id of its entry in the Findings Triage Log (`F-000`, a Linear document of the Continuous Integration project);
+4. a review date: `exp:YYYY-MM-DD` on the line for Trivy, `Review YYYY-MM-DD` (or `Review by`) for the others;
+5. for `.trivyignore`, the id of the debt register entry (`D-000`, [`docs/security-debt.md`](docs/security-debt.md)).
+
+**Check.** The CI job `ignore-files` runs [`.github/scripts/check_ignore_entries.py`](.github/scripts/check_ignore_entries.py). It fails if an entry of the two ignore files, or an inline suppression (`betterleaks:allow`, `# noqa`, `# nosec`, `hadolint ignore`, `trivy:ignore`) in a Python file or the Dockerfile, lacks a date, a triage id or a review date, or if the review date has passed. An expired review therefore turns the check red until someone reviews the entry in a pull request, with two approvals (section 4.3).
+
+**Limitations.**
+
+- The check reads comments: it proves that an entry is documented, not that the reason is right. The two-approval review is what judges the reason.
+- An id such as `F-001` is checked for its format, not for the existence of the entry in the Findings Triage Log, which is outside the repository.
+- It does not read other ways to hide a finding: a path excluded in a tool option, a rule removed from a command line, a file added to `.gitignore`. The reviewer reads the workflow and hook diffs for that.
+- The check is a CI job, so like every other gate it does not stop a merge by itself (section 1).
+- The README entry (F-002) was not re-tested: a local run of `betterleaks git` without the ignore file reports only the `users.py` finding, so this entry may no longer be needed. To verify in a pull request that removes it.
 
 ## 5. Container
 
