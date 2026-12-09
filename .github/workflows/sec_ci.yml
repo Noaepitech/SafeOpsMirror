@@ -226,10 +226,15 @@ jobs:
       - name: Install the application dependencies in a virtual environment
         # A venv holds only what requirements.txt installs, like the Docker image;
         # the runner's own Python packages (setuptools, for example) stay out of
-        # the scan.
+        # the scan, and so does the venv's own pip (removed below).
         run: |
           python -m venv "${RUNNER_TEMP}/venv"
           "${RUNNER_TEMP}/venv/bin/python" -m pip install --requirement requirements.txt
+          # The venv ships its own pip, which requirements.txt does not install and
+          # the Docker image does not contain (no pip in the final image). Left in,
+          # it adds findings for a package we do not deliver, and a future high one
+          # would fail the gate for nothing. Removed once the install is done.
+          "${RUNNER_TEMP}/venv/bin/python" -m pip uninstall --yes pip
 
       - name: Install Trivy (pinned release, checksum verified)
         run: |
