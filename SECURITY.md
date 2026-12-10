@@ -368,3 +368,37 @@ Checked by reading the workflow files on 2026-12-09. A red run for each gate is 
 | Image: critical and high block publication, scanned by digest, signature verified. | `scan-image` (`IMAGE_REF` with the digest, `severity: CRITICAL,HIGH`, `exit-code: "1"`); `sign-image` runs after it and verifies with `cosign verify`. | Yes, seen on `v0.1.3`. The tool version differs from the CI (6.3). |
 | Pre-commit: any hook failure blocks. | `.pre-commit-config.yaml`. | Yes, locally only (section 3.3). |
 | Ignore entries have a reason and a review date. | `.trivyignore` (`exp:`) and `.betterleaksignore` (comments). | Written by hand; not checked by a tool yet (SAF-38). |
+
+### 6.7 Signature verification (SAF-46)
+
+#### Purpose
+
+Only an image that is signed, and whose signature has been verified, is published. The signature is a Cosign keyless signature: it binds the image digest to the identity of the GitHub Actions workflow that built it (OIDC), with no long-lived key to store.
+
+#### Method and tool
+
+`cosign verify`, run on the image **digest** (not a tag, which can move). The command below checks that the signature was made by the `sec_cd.yml` workflow of this repository on a version tag (`v0.1.4` in the demo) and that the certificate was issued by GitHub's OIDC provider.
+
+```bash
+cosign verify \
+  ghcr.io/noaepitech/safeopsmirror@sha256:3ebccde74c0ab47390167a8fc927fc00d6d810de5fa315df3d1af91b19057a15 \
+  --certificate-identity-regexp "^https://github.com/Noaepitech/SafeOpsMirror/.github/workflows/sec_cd.yml@refs/tags/v" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+The pipeline runs the same check in the `sign-image` job (section 6.3) before the release is considered published.
+
+Expected results:
+
+| Case | Command change | Result |
+| --- | --- | --- |
+| Valid image | none | Success: Cosign prints the verified claims and the certificate details. |
+| Wrong identity | `Noaepitech` replaced by `AutreCompte` in `--certificate-identity-regexp` | Failure: `no matching CertificateIdentity found` (tested). |
+| Unsigned image | `alpine:3.20` instead of the digest above | Failure expected, with a message saying that no signature was found (`no signatures found`). **Not tested yet**: confirm the exact message before the defense. |
+
+#### Limitations
+
+- It proves **who built** the image (which workflow, which ref) and that the digest was not changed afterwards. It does not prove the image is free of vulnerabilities: that is the job of the image scan (`scan-image`, section 6.3).
+- The regexp accepts any tag starting with `v`. A tighter pattern (an exact version) is stricter but must be updated at each release.
+- The check needs the network (GHCR and the Sigstore transparency log).
+- It trusts GitHub's OIDC issuer and the workflow file as merged: a malicious change merged into `sec_cd.yml` would still produce a valid signature. The pull request review (section 1) is the protection, and it is not enforced by GitHub (no branch protection).
