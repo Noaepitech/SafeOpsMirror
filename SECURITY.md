@@ -394,7 +394,7 @@ Expected results:
 | --- | --- | --- |
 | Valid image | none | Success: Cosign prints the verified claims and the certificate details. |
 | Wrong identity | `Noaepitech` replaced by `AutreCompte` in `--certificate-identity-regexp` | Failure: `no matching CertificateIdentity found` (tested). |
-| Unsigned image | `alpine:3.20` instead of the digest above | Failure expected, with a message saying that no signature was found (`no signatures found`). **Not tested yet**: confirm the exact message before the defense. |
+| Unsigned image | `alpine:3.20` instead of the digest above | Failure: `no signatures found` (tested). No Cosign signature found for this image, so the check stops before comparing any identity. |
 
 #### Limitations
 
