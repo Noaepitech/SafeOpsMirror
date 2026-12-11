@@ -125,6 +125,9 @@ jobs:
           ruff check --no-cache --extend-select S --output-format concise . || true
           # The same findings as annotations on the file and line (SAF-59).
           ruff check --no-cache --extend-select S --output-format github . || true
+          # The same findings as SARIF, for the code scanning upload job (SAF-60).
+          ruff check --no-cache --extend-select S --output-format sarif \
+            --output-file ci-reports/ruff.sarif . || true
           exit "${status}"
 
       - name: Upload the full report
@@ -259,6 +262,19 @@ jobs:
           trivy rootfs --scanners vuln --format json --ignorefile "${RUNNER_TEMP}/no-ignore" \
             --output "ci-reports/trivy-$(date -u +%Y%m%dT%H%M%SZ).json" "${packages}"
           trivy rootfs --scanners vuln --severity CRITICAL,HIGH --exit-code 1 "${packages}"
+
+      - name: Convert the full report to SARIF
+        # The findings of the JSON report in the format code scanning reads, without
+        # a second scan (SAF-60). The findings accepted in .trivyignore are left
+        # out: that file stays the only place where a finding is accepted, and the
+        # alert comes back when its exp: date is reached. They are still in the JSON
+        # report. This step decides nothing: the gate is the scan step above.
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: |
+          report="$(ls ci-reports/trivy-*.json | sort | tail -n 1)"
+          trivy convert --format sarif --ignorefile .trivyignore \
+            --output ci-reports/trivy.sarif "${report}"
 
       - name: Publish the CVE count per severity
         # Writes the table from the full JSON report to ci-reports/cve-summary.md
