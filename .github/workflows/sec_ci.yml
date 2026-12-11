@@ -1,5 +1,5 @@
 # Continuous Integration with security gates (SAF-23: skeleton).
-# The secret job is SAF-28, the SAST job is SAF-29, the SCA job is SAF-30 (its CVE count per severity, SAF-33), the Dockerfile lint job is SAF-56 the accepted-findings check is SAF-38 and the SARIF upload is SAF-60. The thresholds they apply are in SECURITY.md, section 4.
+# The secret job is SAF-28, the SAST job is SAF-29, the SCA job is SAF-30 (its CVE count per severity, SAF-33), the Dockerfile lint job is SAF-56, the accepted-findings check is SAF-38 and the SARIF upload is SAF-60. The thresholds they apply are in SECURITY.md, section 4.
 name: Security CI
 
 on:
