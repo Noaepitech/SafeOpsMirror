@@ -365,7 +365,7 @@ Target of the subject: pipelines in less than 10 minutes, with aggressive cachin
 | CD, tag `v0.1.3` | run 48317523546 | success | 2 min 23 s (build 70 s, image scan 33 s), before `attest-sbom` existed |
 | CD, tag `v0.1.4` | tag of 2026-12-09, with `attest-sbom` | success | about 3 min (approximate, read on the run page; run id not recorded) |
 
-  The four CI runs above are from before the `ignore-files` and `sarif-upload` jobs: the CI duration with them is not yet measured. The CD ceiling (13 minutes, section 6.4) is different from the observed duration. Four consecutive CI runs on `main` and the two successful CD runs are far under 10 minutes. The slowest CI job is `sca` (23 to 41 s). The CD figures cover two successful runs only; the cache state changes from one run to another.
+  The four CI runs above are from before the `ignore-files` and `sarif-upload` jobs. With both, the run of pull request 18 took 57 s (run 48817988443, 2026-12-11). The CD ceiling (13 minutes, section 6.4) is different from the observed duration. Four consecutive CI runs on `main` and the two successful CD runs are far under 10 minutes. The slowest CI job is `sca` (23 to 41 s). The CD figures cover two successful runs only; the cache state changes from one run to another.
 
 ### 6.6 Consistency with the thresholds (SAF-17)
 
@@ -433,7 +433,8 @@ Give one view of the SAST and SCA findings in the Security tab of the source rep
 - **Not blocking.** The job is not a required check, and its failure does not fail the workflow. A refused upload shows only in the log of the job. The gates are `sast` and `sca`.
 - **The Security tab is not visible on the Epitech mirror.** The alerts live on the source repository and are not mirrored.
 - **It depends on the repository settings.** Code scanning must be available on the repository. This is a GitHub setting, outside the code.
-- **GitHub can add its own check on a pull request** ("Code scanning results"), which by default fails on a new alert of error, critical or high severity. It is not required. GitHub rates severity from the CVSS score, so it can differ from Trivy: CVE-2024-49767 is medium for Trivy and has a score of 7.5, which is high for GitHub.
+- **GitHub adds its own checks on a pull request** (`Trivy` and `ruff`), which by default fail on a new alert of error, critical or high severity in the changed code. They are not required. GitHub rates severity from the CVSS score, so it can differ from Trivy: CVE-2024-49767 is medium for Trivy and has a score of 7.5, which is high for GitHub.
 - **A Trivy alert points to the metadata file of the installed package**, which is not in the repository, so GitHub cannot show the line of code.
 - **No upload from a fork.** The token of a pull request from a fork is read-only.
-- **Tested locally only on 2026-12-11.** ruff wrote a valid SARIF file with no finding, and Trivy converted its report (8 findings, the accepted one left out). The upload itself can only be tested on GitHub.
+
+**Tested on 2026-12-11.** On [pull request 18](https://github.com/Noaepitech/SafeOpsMirror/pull/18), GitHub accepted both uploads. The Security tab shows 8 Trivy alerts (1 high, 6 medium, 1 low with the GitHub severities) and no ruff alert. The accepted CVE-2024-34069 is absent, as intended. The job took 21 s and the whole CI run 57 s.
