@@ -4,5 +4,6 @@
 # Any change here needs two approvals.
 
 # Werkzeug 2.2.3, high. Fix is Werkzeug 3.0.3, blocked by connexion 2.14.2.
-# Register entry D-001. Accepted 2026-12-08.
+# Register entry D-001, triage entry F-003 (Findings Triage Log, SAF-34).
+# Accepted 2026-12-08. The review date is the exp: below.
 CVE-2024-34069 exp:2027-01-04
