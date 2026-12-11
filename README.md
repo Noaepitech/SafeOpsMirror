@@ -208,6 +208,8 @@ flowchart LR
     T1 --> ignore-files
     T1 --> sca
     sca -->|pull request| sca-comment
+    sast --> sarif-upload
+    sca --> sarif-upload
     secrets -->|push on main| badges
     sast -->|push on main| badges
     sca -->|push on main| badges
@@ -222,6 +224,7 @@ flowchart LR
 | `ignore-files` | Checks that every accepted finding (`.trivyignore`, `.betterleaksignore`, inline allow) has a rationale, a triage id, a date and an unexpired review date | An entry is incomplete or expired |
 | `sca` | Trivy scans the installed dependencies, one annotation per finding, report as an artifact, counts in the job summary | A critical or high finding is not accepted |
 | `sca-comment` | Posts the CVE count per severity and the table of findings as one comment on the pull request | Never blocks |
+| `sarif-upload` | Sends the ruff and Trivy findings (SARIF) to the Security tab of the source repository | Never blocks |
 | `badges` | On `main` only: publishes the counts on the `badges` branch, read by the badges at the top of this file | Never blocks |
 
 ### 8.2 Security CD
@@ -246,4 +249,4 @@ flowchart LR
 | `attest-provenance` | Attests the build provenance and verifies it |
 | `attest-sbom` | Attaches the SBOM to the image as a signed attestation and verifies it |
 
-The diagrams follow the `needs` of the workflows on `main` (2026-12-09). If a job is added or its dependencies change, update them in the same pull request.
+The diagrams follow the `needs` of the workflows on `main` (2026-12-11). If a job is added or its dependencies change, update them in the same pull request.

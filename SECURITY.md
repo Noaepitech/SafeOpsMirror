@@ -46,7 +46,7 @@ GitHub enforces the merge rules with a **branch protection rule on `main`** of t
 
 **Tested on 2026-12-11.** [Pull request 3](https://github.com/Noaepitech/SafeOpsMirror/pull/3) adds a fake password on purpose: the secret scan and the SAST are red, and GitHub blocks the merge. A pull request with green checks and no approval is blocked too.
 
-The other CI jobs are not required because they check nothing: `dependencies` fills the cache, `sca-comment` posts a comment and `badges` runs on `main` only.
+The other CI jobs are not required because they check nothing: `dependencies` fills the cache, `sca-comment` posts a comment, `sarif-upload` sends reports to the Security tab and `badges` runs on `main` only.
 
 ### Limitations
 
@@ -280,7 +280,7 @@ The 15 dependency vulnerabilities and the 23 in the image are the same pinned de
 
 ## 6. CI and CD
 
-> **Status.** Written for SAF-51 and SAF-17, then aligned with the workflow files on `main` at commit `06945b0` (2026-12-10): 8 CI jobs and 7 CD jobs. The CI is [`sec_ci.yml`](.github/workflows/sec_ci.yml); the CD is [`sec_cd.yml`](.github/workflows/sec_cd.yml). Durations and counts come from the GitHub Actions runs named in each table and change with every run.
+> **Status.** Written for SAF-51 and SAF-17, then aligned with the workflow files on `main` at commit `06945b0` (2026-12-10), and updated for the `sarif-upload` job (SAF-60, 2026-12-11): 9 CI jobs and 7 CD jobs. The CI is [`sec_ci.yml`](.github/workflows/sec_ci.yml); the CD is [`sec_cd.yml`](.github/workflows/sec_cd.yml). Durations and counts come from the GitHub Actions runs named in each table and change with every run.
 
 ### 6.1 Overview
 
@@ -288,7 +288,7 @@ The 15 dependency vulnerabilities and the 23 in the image are the same pinned de
 | --- | --- | --- |
 | Trigger | `push` on `main` and `pull_request` on `main`. | `push` of a tag `v*` only. A merge on `main` runs the CI and nothing else (Decision Log, 2026-12-08, SAF-37). |
 | Purpose | Stop a change with a secret, an insecure code pattern, a critical or high dependency vulnerability or a Dockerfile lint finding. | Build the image, scan it, sign it, attest its provenance, attach its SBOM to a release and attest it on the image. |
-| Jobs | `dependencies`, `secrets`, `sast`, `hadolint`, `ignore-files`, `sca`, `sca-comment`, `badges`. | `verify-tag`, `build-push`, `scan-image`, `sbom-release`, `sign-image`, `attest-provenance`, `attest-sbom`. |
+| Jobs | `dependencies`, `secrets`, `sast`, `hadolint`, `ignore-files`, `sca`, `sca-comment`, `sarif-upload`, `badges`. | `verify-tag`, `build-push`, `scan-image`, `sbom-release`, `sign-image`, `attest-provenance`, `attest-sbom`. |
 | Concurrency | One run per branch or pull request: a new push cancels the previous run. | A delivery in progress is never cancelled, because stopping halfway could leave an image pushed and not signed. |
 
 ### 6.2 CI gates
@@ -300,8 +300,9 @@ Each gate follows the thresholds of section 4. A gate fails the job, and GitHub 
 | `secrets` (SAF-28) | Block any secret that reaches the repository. | Betterleaks 1.10.1, the same version as the hook, installed from the release archive after a SHA-256 check. `betterleaks git` scans the full history of the checked-out ref (`fetch-depth: 0`), not only the last commit. Any finding fails the job. The report is redacted, so the artifact `betterleaks-report` never holds the secret. Accepted findings are listed with their reason in `.betterleaksignore`. | Same blind spots as the hook: it misses the hardcoded `SECRET_KEY` of V8 (the SAST gate covers it, rule S105) and one secret of the seeded benchmark set (Decision Log, 2026-12-08). It scans the history of the pushed ref only. |
 | `sast` (SAF-29) | Block insecure code patterns in the Python code. | ruff 0.17.6, the same version and rules as the hook (`--extend-select S`), installed after a SHA-256 check. Any alert fails the job, with no severity filter. Report in the artifact `ruff-report`; the findings are also printed as annotations on file and line. | The `S` rules are a port of the Bandit rules, so this is not a second opinion. No detection of the logic flaws V1 and V2, and no rule for `debug=True` on this application. It reads Python only: no Dockerfile, no workflow, no YAML. ruff skips some folders by default. |
 | `hadolint` (SAF-56) | Rerun the Dockerfile lint of the hook, so a skipped hook is still caught. | hadolint 2.15.1, same version as the hook, SHA-256 checked. Any finding fails the job. Report in the artifact `hadolint-report`. | Does not see root execution (DS-0002) or the missing `HEALTHCHECK` (DS-0026). It is not a threshold of the subject, which asks for secrets, SAST and SCA. |
-| `sca` (SAF-30) | Block critical and high vulnerabilities in the dependencies. | Trivy 0.76.2, SHA-256 checked. `trivy rootfs` scans the packages installed from `requirements.txt` in a virtual environment, so transitive dependencies are included (for example Werkzeug). The venv's own `pip` is removed before the scan, because the image does not ship it (PR 12). The full report (all severities, accepted findings included) is written first, then a second pass fails the job on critical and high findings, whether or not a fix exists. `.trivyignore` holds the accepted ones, with an expiry date. The table of counts goes to the job summary (SAF-33). A script annotates each finding (SAF-59): an error per blocking critical or high finding, a notice per finding accepted in `.trivyignore` (with its debt entry and review date), a warning per package for the others, and a table of every finding in the job summary and the pull request comment. | Needs the network and the Trivy database, which is downloaded on each run (it is not cached here). Counts change daily with the database. It scans declared and installed Python packages only, not the system packages of the image (that is the CD image scan). GitHub shows at most 10 annotations per level and per step, so non-blocking findings are grouped per package (the table lists each one); a transitive dependency has no line in `requirements.txt`, so its annotation is on the file; annotations do not persist in the Security tab (a SARIF upload would, with `security-events: write`; Decision Log, 2026-12-09, SAF-59). The error annotation was tested on the script only, as no finding blocks today. |
+| `sca` (SAF-30) | Block critical and high vulnerabilities in the dependencies. | Trivy 0.76.2, SHA-256 checked. `trivy rootfs` scans the packages installed from `requirements.txt` in a virtual environment, so transitive dependencies are included (for example Werkzeug). The venv's own `pip` is removed before the scan, because the image does not ship it (PR 12). The full report (all severities, accepted findings included) is written first, then a second pass fails the job on critical and high findings, whether or not a fix exists. `.trivyignore` holds the accepted ones, with an expiry date. The table of counts goes to the job summary (SAF-33). A script annotates each finding (SAF-59): an error per blocking critical or high finding, a notice per finding accepted in `.trivyignore` (with its debt entry and review date), a warning per package for the others, and a table of every finding in the job summary and the pull request comment. | Needs the network and the Trivy database, which is downloaded on each run (it is not cached here). Counts change daily with the database. It scans declared and installed Python packages only, not the system packages of the image (that is the CD image scan). GitHub shows at most 10 annotations per level and per step, so non-blocking findings are grouped per package (the table lists each one); a transitive dependency has no line in `requirements.txt`, so its annotation is on the file; annotations do not persist after the run (the SARIF upload of section 6.8 does). The error annotation was tested on the script only, as no finding blocks today. |
 | `sca-comment` (SAF-33) | Put the counts where the reviewer reads, in the conversation of the pull request. | Posts one comment per pull request from the artifact of the `sca` job, updated on every push (found again by a hidden marker and by its author). Only on pull requests. `continue-on-error`. | A failed comment does not turn the check red. It does not work for a pull request from a fork (read-only token). Comments live on the source repository and are not mirrored to Epitech. |
+| `sarif-upload` (SAF-60) | Keep the SAST and SCA findings in the Security tab, after the run is over. | Uploads the SARIF files of `sast` and `sca` to GitHub code scanning. Not a gate. `continue-on-error`. Details in section 6.8. | See section 6.8. |
 | `badges` (SAF-33) | Show the state of the gates and the critical and high counts in the README. | Only on a push to `main`, after `secrets`, `sast` and `sca`. A script writes three shields.io endpoint files from the Trivy report and force-pushes them as a single commit to the `badges` branch, never to `main`. `continue-on-error`. | Depends on shields.io, a third party, and needs a public repository. If the push fails, the badges stay as they were. The `badges` branch must not be protected against force pushes. The counts describe the last run on `main`. |
 | `ignore-files` (SAF-38) | Keep every accepted finding documented and reviewed. | `python3 .github/scripts/check_ignore_entries.py` (section 4.7). Fails if an entry of `.trivyignore` or `.betterleaksignore`, or an inline suppression, lacks an acceptance date, a triage entry or a review date, or if the review date has passed. No third-party tool and no network. | It checks that the justification exists and is dated, not that it is right: a reviewer still judges it. It reads the two ignore files and the inline suppressions of the Python files and the Dockerfile only. |
 | `dependencies` | Install the dependencies once with the pip cache. | `setup-python` with `cache: pip`, keyed on the hash of `requirements.txt`. | Nothing consumes its result: it only checks that the pinned dependencies install, and warms the cache. |
@@ -328,6 +329,7 @@ The CD has run on the tags `v0.1.0` to `v0.1.3` (2026-12-09): `v0.1.0` and `v0.1
 | --- | --- |
 | CI: `dependencies`, `secrets`, `sast`, `hadolint`, `ignore-files`, `sca` | `contents: read` |
 | CI: `sca-comment` | `pull-requests: write` |
+| CI: `sarif-upload` | `contents: read`, `security-events: write` |
 | CI: `badges` | `contents: write` (pushes the `badges` branch only) |
 | CD: `verify-tag` | `contents: read`, `actions: read` |
 | CD: `build-push` | `contents: read`, `packages: write` |
@@ -337,10 +339,10 @@ The CD has run on the tags `v0.1.0` to `v0.1.3` (2026-12-09): `v0.1.0` and `v0.1
 | CD: `attest-provenance` | `packages: write`, `id-token: write`, `attestations: write` |
 | CD: `attest-sbom` | `packages: write`, `id-token: write` |
 
-  The jobs that install or run third-party code (`sca`) keep `contents: read`; write permissions are on small jobs that run only a script of the repository or the `gh` client. `actions/checkout` uses `persist-credentials: false`, except in `badges`, which needs the token to push.
+  The jobs that install or run third-party code (`sca`) keep `contents: read`; write permissions in the CI are on small jobs that run only a script of the repository, the `gh` client or, for `sarif-upload`, the upload action of GitHub. `actions/checkout` uses `persist-credentials: false`, except in `badges`, which needs the token to push.
 - **Pinning.** Every `uses:` is pinned by the 40-character commit SHA, with the tag in a comment (checked on 2026-12-09: no action is referenced by a tag or a branch). Every tool downloaded in the CI is pinned by version and by SHA-256 checksum, verified with `sha256sum --check` before use.
-- **Ephemeral runners.** All 15 jobs of both workflows (8 in the CI, 7 in the CD) run on `runs-on: ubuntu-24.04`, a GitHub-hosted runner created for the job and destroyed afterwards. **No self-hosted runner is used** (checked on 2026-12-09 by reading every `runs-on` line).
-- **Timeouts.** Each job has a `timeout-minutes` (2 to 10), so a stuck job cannot run for hours. The CD timeouts on its longest chain (`verify-tag` 2, `build-push` 4, `scan-image` 3, `sbom-release` 2, then `attest-sbom` 2) add up to 13 minutes. This is a ceiling, not a duration: it is above the 10-minute target, which holds only because the jobs end early in practice (6.5). The CI ceiling is 15 minutes (`sca` 10, then `sca-comment` or `badges` 5).
+- **Ephemeral runners.** All 16 jobs of both workflows (9 in the CI, 7 in the CD) run on `runs-on: ubuntu-24.04`, a GitHub-hosted runner created for the job and destroyed afterwards. **No self-hosted runner is used** (checked on 2026-12-11 by reading every `runs-on` line).
+- **Timeouts.** Each job has a `timeout-minutes` (2 to 10), so a stuck job cannot run for hours. The CD timeouts on its longest chain (`verify-tag` 2, `build-push` 4, `scan-image` 3, `sbom-release` 2, then `attest-sbom` 2) add up to 13 minutes. This is a ceiling, not a duration: it is above the 10-minute target, which holds only because the jobs end early in practice (6.5). The CI ceiling is 15 minutes (`sca` 10, then `sca-comment`, `sarif-upload` or `badges` 5).
 - **No secret in the repository.** The CD uses `GITHUB_TOKEN`, the OIDC token (no stored signing key) and one read-only `dhi.io` token as a repository secret.
 - **Reports.** Each gate uploads its full report as an artifact, with a UTC timestamp in the file name. Artifacts expire according to the repository retention.
 
@@ -350,7 +352,7 @@ Limitations: no scan of the workflow files themselves (for example with a workfl
 
 Target of the subject: pipelines in less than 10 minutes, with aggressive caching and no monolithic pipeline.
 
-- **Parallel jobs.** The CI jobs have no `needs` between them, except `sca-comment` (after `sca`) and `badges` (after the three gates). The six jobs without `needs` start together, so the duration is that of the slowest job, `sca`. In the CD, `sbom-release`, `sign-image` and `attest-provenance` run in parallel after `scan-image`, and `attest-sbom` follows `sbom-release`.
+- **Parallel jobs.** The CI jobs have no `needs` between them, except `sca-comment` (after `sca`), `sarif-upload` (after `sast` and `sca`) and `badges` (after the three gates). The six jobs without `needs` start together, so the duration is that of the slowest job, `sca`. In the CD, `sbom-release`, `sign-image` and `attest-provenance` run in parallel after `scan-image`, and `attest-sbom` follows `sbom-release`.
 - **Caches.** pip: `setup-python` with `cache: pip`, hit confirmed in the logs of the run of `f01b38a` for `dependencies` and `sca` (`Cache restored successfully`). Docker layers: `cache-from` and `cache-to: type=gha` in `build-push`; the log of `v0.1.3` shows `importing cache manifest from gha`. Trivy binary: `trivy-action` with `cache: true`; the log of `v0.1.3` shows a hit on the binary (second and third use) and no hit on the vulnerability database. The CI `sca` job installs Trivy from the release archive and downloads the database on each run, without cache.
 - **Measured durations.** From the start of the run to its last update (GitHub Actions run data, 2026-12-09):
 
@@ -363,7 +365,7 @@ Target of the subject: pipelines in less than 10 minutes, with aggressive cachin
 | CD, tag `v0.1.3` | run 48317523546 | success | 2 min 23 s (build 70 s, image scan 33 s), before `attest-sbom` existed |
 | CD, tag `v0.1.4` | tag of 2026-12-09, with `attest-sbom` | success | about 3 min (approximate, read on the run page; run id not recorded) |
 
-  The four CI runs above are from before the `ignore-files` job: the CI duration with it is not yet measured. The CD ceiling (13 minutes, section 6.4) is different from the observed duration. Four consecutive CI runs on `main` and the two successful CD runs are far under 10 minutes. The slowest CI job is `sca` (23 to 41 s). The CD figures cover two successful runs only; the cache state changes from one run to another.
+  The four CI runs above are from before the `ignore-files` and `sarif-upload` jobs. With both, the run of pull request 18 took 57 s (run 48817988443, 2026-12-11). The CD ceiling (13 minutes, section 6.4) is different from the observed duration. Four consecutive CI runs on `main` and the two successful CD runs are far under 10 minutes. The slowest CI job is `sca` (23 to 41 s). The CD figures cover two successful runs only; the cache state changes from one run to another.
 
 ### 6.6 Consistency with the thresholds (SAF-17)
 
@@ -377,7 +379,7 @@ Checked by reading the workflow files on 2026-12-09. A red run for each gate is 
 | Medium and low: reported, not blocking. | The count table in the job summary and the pull request comment. | Yes. |
 | Image: critical and high block publication, scanned by digest, signature verified. | `scan-image` (`IMAGE_REF` with the digest, `severity: CRITICAL,HIGH`, `exit-code: "1"`); `sign-image` runs after it and verifies with `cosign verify`. | Yes, seen on `v0.1.3`. The tool version differs from the CI (6.3). |
 | Pre-commit: any hook failure blocks. | `.pre-commit-config.yaml`. | Yes, locally only (section 3.3). |
-| Ignore entries have a reason and a review date. | `.trivyignore` (`exp:`) and `.betterleaksignore` (comments). | Written by hand; not checked by a tool yet (SAF-38). |
+| Ignore entries have a reason and a review date. | `.trivyignore` (`exp:`) and `.betterleaksignore` (comments). | Yes. Written by hand, checked by the `ignore-files` job (section 4.7, SAF-38). |
 
 ### 6.7 Signature verification (SAF-46)
 
@@ -412,3 +414,27 @@ Expected results:
 - The regexp accepts any tag starting with `v`. A tighter pattern (an exact version) is stricter but must be updated at each release.
 - The check needs the network (GHCR and the Sigstore transparency log).
 - It trusts GitHub's OIDC issuer and the workflow file as merged: a malicious change merged into `sec_cd.yml` would still produce a valid signature. The pull request review is the protection: GitHub requires one approval before a merge (section 1).
+
+### 6.8 GitHub Security: SARIF upload (SAF-60)
+
+#### Purpose
+
+Give one view of the SAST and SCA findings in the Security tab of the source repository. The annotations (SAF-59) belong to one run or one pull request. Code scanning keeps the history of an alert, shows when it appeared and when it was fixed, and lets a maintainer dismiss it with a reason. The upload adds a view; it changes no gate and no threshold.
+
+#### Method and tool
+
+- **Reports.** SARIF is the standard JSON format that code scanning reads. `sast` writes `ruff.sarif` with the same rules as its gate. `sca` converts its JSON report to `trivy.sarif` with `trivy convert`, without a second scan. Both files are in the existing artifacts `ruff-report` and `trivy-report`.
+- **Upload.** The job `sarif-upload` downloads the two artifacts and sends them with `github/codeql-action/upload-sarif`, pinned by SHA, with one category per tool (`ruff`, `trivy`). CodeQL itself is not used: the SAST is ruff.
+- **Permission.** `security-events: write` is granted to this job only, so the jobs that install or run the scanners cannot write alerts.
+- **Accepted findings.** The findings accepted in `.trivyignore` are not sent. That file stays the only place where a finding is accepted (section 4.7), and the alert appears when its `exp:` date is reached. They stay visible in the JSON report, the annotations and the pull request comment.
+
+#### Limitations
+
+- **Not blocking.** The job is not a required check, and its failure does not fail the workflow. A refused upload shows only in the log of the job. The gates are `sast` and `sca`.
+- **The Security tab is not visible on the Epitech mirror.** The alerts live on the source repository and are not mirrored.
+- **It depends on the repository settings.** Code scanning must be available on the repository. This is a GitHub setting, outside the code.
+- **GitHub adds its own checks on a pull request** (`Trivy` and `ruff`), which by default fail on a new alert of error, critical or high severity in the changed code. They are not required. GitHub rates severity from the CVSS score, so it can differ from Trivy: CVE-2024-49767 is medium for Trivy and has a score of 7.5, which is high for GitHub.
+- **A Trivy alert points to the metadata file of the installed package**, which is not in the repository, so GitHub cannot show the line of code.
+- **No upload from a fork.** The token of a pull request from a fork is read-only.
+
+**Tested on 2026-12-11.** On [pull request 18](https://github.com/Noaepitech/SafeOpsMirror/pull/18), GitHub accepted both uploads. The Security tab shows 8 Trivy alerts (1 high, 6 medium, 1 low with the GitHub severities) and no ruff alert. The accepted CVE-2024-34069 is absent, as intended. The job took 21 s and the whole CI run 57 s.

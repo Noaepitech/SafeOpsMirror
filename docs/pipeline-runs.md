@@ -24,7 +24,8 @@ How to read it:
 | 2026-12-09 | [48327706490](https://github.com/Noaepitech/SafeOpsMirror/actions/runs/48327706490) | push `main` (f01b38a) | success | 42 s | 0 / 1 / 12 / 2 | CVE counts as job summary, pull request comment and README badges; the `badges` job runs on `main` for the first time. |
 | 2026-12-09 | [48335723556](https://github.com/Noaepitech/SafeOpsMirror/actions/runs/48335723556) | push `main` (5017af1) | success | 46 s | 0 / 1 / 12 / 2 | Annotations per CVE and per ruff finding; check of the accepted findings (`ignore-files`) already in `main`. |
 | 2026-12-09 | [48336612752](https://github.com/Noaepitech/SafeOpsMirror/actions/runs/48336612752) | PR `ci/scan-without-pip` | success | 54 s | 0 / 1 / 7 / 1 | The pip of the scan's virtual environment is removed: 6 findings less, on a package that is not delivered. |
-| 2026-12-09 | [48339579744](https://github.com/Noaepitech/SafeOpsMirror/actions/runs/48339579744) | push `main` (23bce37) | success | 61 s | 0 / 1 / 7 / 1 | State at the end of this history: 9 findings, 0 critical, 1 high accepted. |
+| 2026-12-09 | [48339579744](https://github.com/Noaepitech/SafeOpsMirror/actions/runs/48339579744) | push `main` (23bce37) | success | 61 s | 0 / 1 / 7 / 1 | State after these changes: 9 findings, 0 critical, 1 high accepted. |
+| 2026-12-11 | [48817988443](https://github.com/Noaepitech/SafeOpsMirror/actions/runs/48817988443) | PR `ci/sarif-upload` | success | 57 s | 0 / 1 / 7 / 1 | First SARIF upload to GitHub code scanning (SAF-60): 8 Trivy alerts in the Security tab, the accepted high finding left out, no ruff alert. |
 
 Reading: the first scan found 26 findings, 1 critical and 8 high. The dependencies upgrade brought it to 15 with no critical, then the removal of the scan's own pip to 9. The only high finding left is accepted with a documented reason and a review date (`SECURITY.md`, section 4).
 
