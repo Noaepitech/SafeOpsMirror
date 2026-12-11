@@ -35,21 +35,27 @@ The rules are written in [CONTRIBUTING.md](CONTRIBUTING.md) and repeated in the 
 - No merge while a CI gate is red or missing. The reviewer checks the `Security CI` checks before approving (CONTRIBUTING.md, section 7.1; SAF-36).
 - The PR template asks for the linked issue, a summary, the security impact and a checklist.
 
+GitHub enforces the merge rules with a **branch protection rule on `main`** of the team source repository, [`Noaepitech/SafeOpsMirror`](https://github.com/Noaepitech/SafeOpsMirror). The required checks and the "no bypass" setting are in place since 2026-12-11:
+
+| Setting | Effect |
+| --- | --- |
+| Pull request with one approval, from someone other than the last pusher | No direct push to `main`, and nobody merges their own change alone. |
+| Required status checks | The merge is blocked while one of these five checks is red or missing: `Secret scan (Betterleaks)`, `SAST (ruff, security rules)`, `SCA (Trivy, installed dependencies)`, `Dockerfile lint (hadolint)`, `Accepted findings are documented`. |
+| Branch up to date before merging | The checks run on the code as it will be after the merge. |
+| No bypass | The rule also applies to administrators. |
+
+**Tested on 2026-12-11.** [Pull request 3](https://github.com/Noaepitech/SafeOpsMirror/pull/3) adds a fake password on purpose: the secret scan and the SAST are red, and GitHub blocks the merge. A pull request with green checks and no approval is blocked too.
+
+The other CI jobs are not required because they check nothing: `dependencies` fills the cache, `sca-comment` posts a comment and `badges` runs on `main` only.
+
 ### Limitations
 
-There is **no branch protection on `main`**. The repository belongs to the Epitech organization and the team has no admin rights to set protection rules or rulesets (Decision Log, 2026-12-03, "No branch protection on main").
-
-Nothing technically prevents:
-
-- a direct push to `main`;
-- a force-push or a branch deletion;
-- a merge without a review or with a failing check.
-
-The rule "no merge while a gate is red or missing" is therefore **not enforced by GitHub**: a merge button stays available on a red PR. Only the reviewer's check and the team's discipline stop it.
-
-The rules rely on team discipline and on the review. A mistake stays visible in the Git history.
-
-Revisit if Epitech grants admin access or enables rulesets on the repository.
+- **The rule lives in the GitHub settings, not in the repository.** An administrator cannot merge around it, but can still edit or remove it. Such a change is not visible in a pull request.
+- **GitHub requires one approval.** The second approval asked for ignore and debt entries (section 4.3) still relies on the team.
+- **A pull request runs its own version of `sec_ci.yml`.** A change that weakens a gate while keeping the job name stays green. The reviewer reads the workflow diffs for that.
+- **A required check is matched by its job name.** If a job of `sec_ci.yml` is renamed, the rule must be updated, otherwise the pull requests wait for a check that never runs.
+- **The Epitech repository is not protected.** It belongs to the Epitech organization and the team has no admin rights on it (Decision Log, 2026-12-03). The rule covers the team source repository only.
+- **Changes merged before 2026-12-11** were not covered by the required checks: they relied on the reviewer and on the team rule.
 
 ## 2. `.gitignore`
 
@@ -150,7 +156,7 @@ For each question the team picked the most cautious option it can reach.
 | Image scan (CD) | A **critical or high** vulnerability stops the publication. The image is scanned by digest and its signature is verified (SAF-46). | Medium and low: reported. |
 
 - **Why no SAST severity filter.** Severity labels are not comparable from one SAST tool to another.
-- **What "blocking" means.** The check fails and the team rule forbids merging. GitHub does not enforce it, because there is no branch protection (section 1, Decision Log 2026-12-03). A hook can also be skipped with `--no-verify` (section 3.3).
+- **What "blocking" means.** For the CI gates, the check fails and GitHub blocks the merge, because the check is required on `main` (section 1). For the image scan, the delivery stops before the signature. A hook can be skipped with `--no-verify` (section 3.3).
 - **Tools.** The tool of each gate is chosen and justified in the issue that sets it up (SAF-28, SAF-29, SAF-30). The thresholds above apply whatever the tool.
 
 ### 4.3 False positives
@@ -179,7 +185,7 @@ The flaws that the SAST finds in VAmPI (V4, V8, V9) are fixed with minimal chang
 
 ### 4.6 Limitations
 
-- With no branch protection, a red check does not technically stop a merge.
+- The required checks depend on a GitHub setting that an administrator can change (section 1).
 - A hook can be bypassed with `git commit --no-verify`.
 - No tool detects the logic flaws V1 and V2.
 - Critical and high with no exception can block a release on a CVE without a fix until a justified entry has been reviewed.
@@ -213,7 +219,7 @@ One file per tool that has an accepted finding (SAF-38). A tool with no accepted
 - The check reads comments: it proves that an entry is documented, not that the reason is right. The two-approval review is what judges the reason.
 - An id such as `F-001` is checked for its format, not for the existence of the entry in the Findings Triage Log, which is outside the repository.
 - It does not read other ways to hide a finding: a path excluded in a tool option, a rule removed from a command line, a file added to `.gitignore`. The reviewer reads the workflow and hook diffs for that.
-- The check is a CI job, so like every other gate it does not stop a merge by itself (section 1).
+- The check is required on `main` (section 1), so one expired review date blocks every pull request, even one that does not touch the entry.
 - The README entry (F-002) was not re-tested: a local run of `betterleaks git` without the ignore file reports only the `users.py` finding, so this entry may no longer be needed. To verify in a pull request that removes it.
 
 ## 5. Container
@@ -287,7 +293,7 @@ The 15 dependency vulnerabilities and the 23 in the image are the same pinned de
 
 ### 6.2 CI gates
 
-Each gate follows the thresholds of section 4. A gate fails the job; GitHub does not stop the merge (section 1).
+Each gate follows the thresholds of section 4. A gate fails the job, and GitHub then blocks the merge (section 1).
 
 | Job | Purpose | Method and tool | Limitations |
 | --- | --- | --- | --- |
@@ -305,7 +311,7 @@ The CD has run on the tags `v0.1.0` to `v0.1.3` (2026-12-09): `v0.1.0` and `v0.1
 
 | Job | Purpose | Method and tool | Limitations |
 | --- | --- | --- | --- |
-| `verify-tag` | Make sure only reviewed and green code is delivered. | Checks the tag format (`vX.Y.Z`), that the tagged commit is in the history of `main`, and that `sec_ci.yml` succeeded on this commit (push on `main`). | A tag can be pushed on any commit by anyone with write access: there is no tag protection, so this job is the only control. The check on `main` relies on the history, which is only as reliable as the merge discipline of section 1. |
+| `verify-tag` | Make sure only reviewed and green code is delivered. | Checks the tag format (`vX.Y.Z`), that the tagged commit is in the history of `main`, and that `sec_ci.yml` succeeded on this commit (push on `main`). | A tag can be pushed on any commit by anyone with write access: there is no tag protection, so this job is the only control. The check on `main` relies on the history, which is only as reliable as the rules of section 1. |
 | `build-push` | Build the image and push it by digest to GHCR. | Multi-stage Dockerfile of section 5, built with Buildx and the GitHub Actions layer cache. The hardened base image needs a read-only `dhi.io` token (secrets `DHI_USERNAME`, `DHI_TOKEN`). The image is tagged with the tag and the commit SHA. | The base image needs a Docker account, and the token is an extra secret to guard. The `dhi.io` Community tier has no fix-time guarantee for critical and high CVE (section 5.4). |
 | `scan-image` | Block a vulnerable image before it is signed. | Trivy, by digest, through `aquasecurity/trivy-action`. The full report (all severities) is written first and never fails, then critical and high vulnerabilities fail the job, with the default `.trivyignore`. The counts go to the job summary. Report in the artifact `trivy-image-report`. | The action runs Trivy 0.70.0 (seen in the log of the run of `v0.1.3`), not the 0.76.2 pinned in the CI: two versions of the same tool give different counts. The image scan runs only on a tag, not on a pull request. |
 | `sbom-release` | Give consumers the list of components. | Trivy generates a CycloneDX SBOM of the image, attached to the GitHub release of the tag (created if missing). | The SBOM is attached to the release, not signed itself. Its content depends on what Trivy detects in the image. |
@@ -335,7 +341,7 @@ The CD has run on the tags `v0.1.0` to `v0.1.3` (2026-12-09): `v0.1.0` and `v0.1
 - **No secret in the repository.** The CD uses `GITHUB_TOKEN`, the OIDC token (no stored signing key) and one read-only `dhi.io` token as a repository secret.
 - **Reports.** Each gate uploads its full report as an artifact, with a UTC timestamp in the file name. Artifacts expire according to the repository retention.
 
-Limitations: no scan of the workflow files themselves (for example with a workflow linter); no branch protection or required check, so nothing makes a green CI mandatory for a merge (section 1, SAF-36); the third-party actions are pinned but not audited; the `dhi.io` token and the shields.io dependency are trust points outside the repository.
+Limitations: no scan of the workflow files themselves (for example with a workflow linter); the third-party actions are pinned but not audited; the `dhi.io` token and the shields.io dependency are trust points outside the repository.
 
 ### 6.5 Caching and duration
 
@@ -401,4 +407,4 @@ Expected results:
 - It proves **who built** the image (which workflow, which ref) and that the digest was not changed afterwards. It does not prove the image is free of vulnerabilities: that is the job of the image scan (`scan-image`, section 6.3).
 - The regexp accepts any tag starting with `v`. A tighter pattern (an exact version) is stricter but must be updated at each release.
 - The check needs the network (GHCR and the Sigstore transparency log).
-- It trusts GitHub's OIDC issuer and the workflow file as merged: a malicious change merged into `sec_cd.yml` would still produce a valid signature. The pull request review (section 1) is the protection, and it is not enforced by GitHub (no branch protection).
+- It trusts GitHub's OIDC issuer and the workflow file as merged: a malicious change merged into `sec_cd.yml` would still produce a valid signature. The pull request review is the protection: GitHub requires one approval before a merge (section 1).
