@@ -1,6 +1,6 @@
 # Contributing to SafeOps
 
-> Last updated: 2026-12-09 – Modified by Ely
+> Last updated: 2026-12-11 – Modified by Noa
 
 This document explains how to contribute to this repository. Following it keeps `main` safe and the history readable.
 
@@ -24,7 +24,7 @@ This document explains how to contribute to this repository. Following it keeps 
 - **Never commit secrets** (tokens, passwords, keys).
 - **Never bypass the hooks.** `git commit --no-verify` (or `-n`) is forbidden. A blocked commit is fixed, not forced.
 
-`main` has no GitHub branch protection (the repository belongs to the Epitech organization and we cannot configure it). These rules therefore rely on every member, backed by the local hooks of section 6 and by the review.
+On the team source repository (`Noaepitech/SafeOpsMirror`), GitHub enforces the pull request, the approval and the green checks with a branch protection rule on `main`, administrators included (`SECURITY.md`, section 1). The other rules rely on every member, backed by the local hooks of section 6 and by the review.
 
 ## 2. Workflow
 
@@ -49,7 +49,8 @@ This document explains how to contribute to this repository. Following it keeps 
    ```
 
 5. Wait for review and fix any comments on the same branch.
-6. Merge only once the review is approved **and** every CI check is green (section 7.1).
+6. If GitHub says that the branch is out of date, click **Update branch** and wait for the checks to run again.
+7. Merge only once the review is approved **and** every CI check is green (section 7.1).
 
 ## 3. Types
 
@@ -184,13 +185,13 @@ Review rules:
 
 ### 7.1 CI gates
 
-The `Security CI` workflow (`.github/workflows/sec_ci.yml`) runs on every push and every pull request to `main`. Its jobs are the gates (secret scan, SAST and dependency scan). They fail when their threshold is crossed (`SECURITY.md`, section 4).
+The `Security CI` workflow (`.github/workflows/sec_ci.yml`) runs on every push and every pull request to `main`. Its gates are the secret scan, the SAST, the dependency scan, the Dockerfile lint and the check of the accepted findings. They fail when their threshold is crossed (`SECURITY.md`, section 4).
 
 - **Do not merge a PR while a gate is red.** A red check is not skipped, retried until it passes, or waved through: it is fixed, or the finding is triaged and recorded as a justified entry (`SECURITY.md`, section 4.3).
 - **Do not merge a PR while a gate is missing.** A check that did not run (workflow not triggered, job cancelled) counts as red.
 - **The reviewer checks the gates before approving**, and says so in the review. An approval does not replace a green check.
-- **GitHub does not enforce this.** `main` has no branch protection (section 1), so a merge with a red gate is not technically blocked. The rule holds only if every member applies it.
-- **A PR that fails on purpose** (for example one that adds a gate before the fix that makes it pass) states it in its description and is merged together with, or after, the fix.
+- **GitHub enforces this.** The five gates are required checks on `main`: the merge is blocked while one of them is red or missing. If you rename a job in `sec_ci.yml`, the protection rule must be updated too.
+- **A PR that fails on purpose** (for example one that adds a gate before the fix that makes it pass) states it in its description. It cannot be merged while it is red: add the fix to the same PR, or merge the fix first.
 
 ## 8. Security rules
 
