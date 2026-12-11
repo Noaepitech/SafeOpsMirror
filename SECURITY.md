@@ -379,7 +379,7 @@ Checked by reading the workflow files on 2026-12-09. A red run for each gate is 
 | Medium and low: reported, not blocking. | The count table in the job summary and the pull request comment. | Yes. |
 | Image: critical and high block publication, scanned by digest, signature verified. | `scan-image` (`IMAGE_REF` with the digest, `severity: CRITICAL,HIGH`, `exit-code: "1"`); `sign-image` runs after it and verifies with `cosign verify`. | Yes, seen on `v0.1.3`. The tool version differs from the CI (6.3). |
 | Pre-commit: any hook failure blocks. | `.pre-commit-config.yaml`. | Yes, locally only (section 3.3). |
-| Ignore entries have a reason and a review date. | `.trivyignore` (`exp:`) and `.betterleaksignore` (comments). | Written by hand; not checked by a tool yet (SAF-38). |
+| Ignore entries have a reason and a review date. | `.trivyignore` (`exp:`) and `.betterleaksignore` (comments). | Yes. Written by hand, checked by the `ignore-files` job (section 4.7, SAF-38). |
 
 ### 6.7 Signature verification (SAF-46)
 
