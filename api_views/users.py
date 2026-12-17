@@ -201,7 +201,8 @@ def update_password(username):
             responseObject = {
                 'status': 'success',
                 # betterleaks false positive: 'Updated.' is a status message, not a credential.
-                # Triage entry F-001 (Findings Triage Log, SAF-34). Accepted 2026-12-07. Review by 2026-12-18.
+                # Triage entry F-001 (Findings Triage Log, SAF-34). Accepted 2026-12-07. Review by 2027-01-04.
+                # (Review date aligned with F-002 and D-001: Epitech holiday break, SAF-92.)
                 'Password': 'Updated.'  # betterleaks:allow
             }
             return Response(json.dumps(responseObject), 204, mimetype="application/json")

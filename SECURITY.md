@@ -164,7 +164,7 @@ For each question the team picked the most cautious option it can reach.
 - **No silent tolerance.** Every false positive is triaged and justified. There is no numeric tolerance (for example "5 % of alerts").
 - **No lowering of the global thresholds.** The threshold never changes for one special case, and a gate is never disabled. Instead, each finding gets **one entry** in the ignore file of its tool, with a reason, a date, a link to the Findings Triage Log and a review date (SAF-38).
 - **Review.** Every ignore or debt entry is reviewed in the pull request by the lead dev and by a second reviewer (two approvals).
-- **Existing example.** The `Password` status line in `api_views/users.py` is marked `betterleaks:allow` with a triage comment (entry F-001, SAF-34), to be reviewed by 2026-12-18.
+- **Existing example.** The `Password` status line in `api_views/users.py` is marked `betterleaks:allow` with a triage comment (entry F-001, SAF-34), to be reviewed by 2027-01-04 (the same date as F-002 and D-001, so that one review covers all three; SAF-92).
 
 ### 4.4 Acceptable vulnerabilities
 
@@ -220,7 +220,7 @@ One file per tool that has an accepted finding (SAF-38). A tool with no accepted
 - An id such as `F-001` is checked for its format, not for the existence of the entry in the Findings Triage Log, which is outside the repository.
 - It does not read other ways to hide a finding: a path excluded in a tool option, a rule removed from a command line, a file added to `.gitignore`. The reviewer reads the workflow and hook diffs for that.
 - The check is required on `main` (section 1), so one expired review date blocks every pull request, even one that does not touch the entry.
-- The README entry (F-002) was not re-tested: a local run of `betterleaks git` without the ignore file reports only the `users.py` finding, so this entry may no longer be needed. To verify in a pull request that removes it.
+- The README entry (F-002) is still needed. Re-tested on 2026-12-15 with Betterleaks 1.10.1: `betterleaks git` without the ignore file reports only `README.md` line 59 of commit `75c6b5f` (one `generic-password` finding), and nothing on `users.py`, where the inline comment (F-001) already hides the finding. The two entries are separate: F-001 is read by the pre-commit hook (staged files), F-002 by the CI scan of the Git history.
 
 ## 5. Container
 
